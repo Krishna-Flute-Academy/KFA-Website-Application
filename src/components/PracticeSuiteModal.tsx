@@ -662,7 +662,10 @@ export default function PracticeSuiteModal({
     });
     const [drumsActiveStepsCount, setDrumsActiveStepsCount] = useState(DRUM_PRESETS[0].steps);
 
-    const drumsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const drumsTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const drumsNextNoteTimeRef = useRef<number>(0);
+    const drumsUiTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+    const drumNoiseBufferRef = useRef<AudioBuffer | null>(null);
     const drumsStepRef = useRef(0);
     const drumsBpmRef = useRef(bpm);
     const drumsVolumeRef = useRef(drumsVolume);
@@ -1219,9 +1222,7 @@ export default function PracticeSuiteModal({
             
             if (activeTool === 'combosetup' && isDrumsPlayingRef.current) {
                 // Perfect Downbeat Sync: reset drums and schedule both simultaneously
-                if (drumsTimerRef.current) clearTimeout(drumsTimerRef.current);
-                drumsStepRef.current = 0;
-                drumsTick();
+                startDrumsScheduler();
             }
             
             metronomeTick();
@@ -1235,7 +1236,41 @@ export default function PracticeSuiteModal({
 
     // ── DRUMS AUDIO ENGINES ─────────────────────────────────────────────────
 
+    // Synchronously unlock Web Audio on user gesture (critical for iOS Safari / mobile browsers)
+    const unlockAudioContext = useCallback(() => {
+        const ctx = getCtx();
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
+        try {
+            const silentBuf = ctx.createBuffer(1, 1, 22050);
+            const src = ctx.createBufferSource();
+            src.buffer = silentBuf;
+            src.connect(ctx.destination);
+            src.start(0);
+        } catch (_) {}
+        return ctx;
+    }, []);
+
+    // Pre-generate and reuse a single noise AudioBuffer to avoid per-hit main-thread allocation & GC pauses
+    const getDrumNoiseBuffer = useCallback((ctx: AudioContext): AudioBuffer => {
+        if (!drumNoiseBufferRef.current || drumNoiseBufferRef.current.sampleRate !== ctx.sampleRate) {
+            drumNoiseBufferRef.current = createNoiseBuffer(ctx, 0.25);
+        }
+        return drumNoiseBufferRef.current;
+    }, []);
+
+    const clearDrumsTimers = useCallback(() => {
+        if (drumsTimerRef.current) {
+            clearInterval(drumsTimerRef.current);
+            drumsTimerRef.current = null;
+        }
+        drumsUiTimersRef.current.forEach(t => clearTimeout(t));
+        drumsUiTimersRef.current.clear();
+    }, []);
+
     const playDrumKick = useCallback((ctx: AudioContext, vol: number, now: number) => {
+        if (vol <= 0.0001) return;
         const osc = ctx.createOscillator();
         const gainNode = ctx.createGain();
 
@@ -1243,7 +1278,7 @@ export default function PracticeSuiteModal({
         osc.frequency.setValueAtTime(150, now);
         osc.frequency.exponentialRampToValueAtTime(0.01, now + 0.14);
 
-        gainNode.gain.setValueAtTime(0, now);
+        gainNode.gain.setValueAtTime(0.0001, now);
         gainNode.gain.linearRampToValueAtTime(vol * 0.95, now + 0.005);
         gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
 
@@ -1255,13 +1290,14 @@ export default function PracticeSuiteModal({
     }, []);
 
     const playDrumSnare = useCallback((ctx: AudioContext, vol: number, now: number) => {
+        if (vol <= 0.0001) return;
         const osc = ctx.createOscillator();
         const oscGain = ctx.createGain();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(180, now);
         osc.frequency.exponentialRampToValueAtTime(80, now + 0.08);
 
-        oscGain.gain.setValueAtTime(0, now);
+        oscGain.gain.setValueAtTime(0.0001, now);
         oscGain.gain.linearRampToValueAtTime(vol * 0.35, now + 0.005);
         oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
 
@@ -1269,7 +1305,7 @@ export default function PracticeSuiteModal({
         oscGain.connect(ctx.destination);
 
         const noiseSource = ctx.createBufferSource();
-        noiseSource.buffer = createNoiseBuffer(ctx, 0.18);
+        noiseSource.buffer = getDrumNoiseBuffer(ctx);
 
         const noiseFilter = ctx.createBiquadFilter();
         noiseFilter.type = 'bandpass';
@@ -1277,7 +1313,7 @@ export default function PracticeSuiteModal({
         noiseFilter.Q.value = 1.8;
 
         const noiseGain = ctx.createGain();
-        noiseGain.gain.setValueAtTime(0, now);
+        noiseGain.gain.setValueAtTime(0.0001, now);
         noiseGain.gain.linearRampToValueAtTime(vol * 0.65, now + 0.008);
         noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
 
@@ -1287,20 +1323,20 @@ export default function PracticeSuiteModal({
 
         osc.start(now);
         osc.stop(now + 0.12);
-        noiseSource.start(now);
-        noiseSource.stop(now + 0.22);
-    }, []);
+        noiseSource.start(now, 0, 0.22);
+    }, [getDrumNoiseBuffer]);
 
     const playDrumHihat = useCallback((ctx: AudioContext, vol: number, now: number) => {
+        if (vol <= 0.0001) return;
         const noiseSource = ctx.createBufferSource();
-        noiseSource.buffer = createNoiseBuffer(ctx, 0.06);
+        noiseSource.buffer = getDrumNoiseBuffer(ctx);
 
         const filter = ctx.createBiquadFilter();
         filter.type = 'highpass';
         filter.frequency.value = 8500;
 
         const gainNode = ctx.createGain();
-        gainNode.gain.setValueAtTime(0, now);
+        gainNode.gain.setValueAtTime(0.0001, now);
         gainNode.gain.linearRampToValueAtTime(vol * 0.42, now + 0.002);
         gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
 
@@ -1308,13 +1344,13 @@ export default function PracticeSuiteModal({
         filter.connect(gainNode);
         gainNode.connect(ctx.destination);
 
-        noiseSource.start(now);
-        noiseSource.stop(now + 0.07);
-    }, []);
+        noiseSource.start(now, 0, 0.07);
+    }, [getDrumNoiseBuffer]);
 
     const playDrumShaker = useCallback((ctx: AudioContext, vol: number, now: number) => {
+        if (vol <= 0.0001) return;
         const noiseSource = ctx.createBufferSource();
-        noiseSource.buffer = createNoiseBuffer(ctx, 0.08);
+        noiseSource.buffer = getDrumNoiseBuffer(ctx);
 
         const filter = ctx.createBiquadFilter();
         filter.type = 'bandpass';
@@ -1322,7 +1358,7 @@ export default function PracticeSuiteModal({
         filter.Q.value = 2.2;
 
         const gainNode = ctx.createGain();
-        gainNode.gain.setValueAtTime(0, now);
+        gainNode.gain.setValueAtTime(0.0001, now);
         gainNode.gain.linearRampToValueAtTime(vol * 0.35, now + 0.01);
         gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
 
@@ -1330,38 +1366,72 @@ export default function PracticeSuiteModal({
         filter.connect(gainNode);
         gainNode.connect(ctx.destination);
 
-        noiseSource.start(now);
-        noiseSource.stop(now + 0.09);
-    }, []);
+        noiseSource.start(now, 0, 0.09);
+    }, [getDrumNoiseBuffer]);
 
-    const drumsTick = useCallback(() => {
-        if (!isDrumsPlayingRef.current) return;
-        drumsLastTickTimeRef.current = Date.now();
-
+    // Sample-accurate Web Audio API lookahead scheduler (eliminates setTimeout drift, gaps & latency)
+    const startDrumsScheduler = useCallback(() => {
+        clearDrumsTimers();
         const ctx = getCtx();
-        if (ctx.state === 'suspended') ctx.resume();
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
 
-        const step = drumsStepRef.current;
-        const vol = drumsVolumeRef.current;
-        const currentGrid = drumsGridRef.current;
-        const maxSteps = drumsStepsCountRef.current;
-        const now = ctx.currentTime;
+        const SCHEDULE_AHEAD_SEC = 0.12;
+        const LOOKAHEAD_MS = 25;
 
-        if (currentGrid[0][step]) playDrumKick(ctx, vol, now);
-        if (currentGrid[1][step]) playDrumSnare(ctx, vol, now);
-        if (currentGrid[2][step]) playDrumHihat(ctx, vol, now);
-        if (currentGrid[3][step]) playDrumShaker(ctx, vol, now);
+        drumsStepRef.current = 0;
+        drumsNextNoteTimeRef.current = ctx.currentTime + 0.03;
 
-        setCurrentDrumsStep(step);
+        const scheduleLoop = () => {
+            if (!isDrumsPlayingRef.current) return;
+            if (ctx.state === 'suspended') {
+                ctx.resume().catch(() => {});
+                return;
+            }
 
-        drumsStepRef.current = (step + 1) % maxSteps;
+            // If tab/device was suspended and clock jumped forward, snap cleanly instead of bursting missed beats
+            if (drumsNextNoteTimeRef.current < ctx.currentTime - 0.25) {
+                drumsNextNoteTimeRef.current = ctx.currentTime + 0.03;
+            }
 
-        const interval = ((60 / drumsBpmRef.current) / drumsStepsPerBeatRef.current) * 1000;
-        drumsTimerRef.current = setTimeout(drumsTick, interval);
-    }, [playDrumKick, playDrumSnare, playDrumHihat, playDrumShaker]);
+            while (drumsNextNoteTimeRef.current < ctx.currentTime + SCHEDULE_AHEAD_SEC) {
+                const step = drumsStepRef.current;
+                const time = drumsNextNoteTimeRef.current;
+                const vol = drumsVolumeRef.current;
+                const currentGrid = drumsGridRef.current;
+                const maxSteps = Math.max(1, drumsStepsCountRef.current);
+
+                if (currentGrid[0]?.[step]) playDrumKick(ctx, vol, time);
+                if (currentGrid[1]?.[step]) playDrumSnare(ctx, vol, time);
+                if (currentGrid[2]?.[step]) playDrumHihat(ctx, vol, time);
+                if (currentGrid[3]?.[step]) playDrumShaker(ctx, vol, time);
+
+                drumsLastTickTimeRef.current = Date.now();
+
+                // Sync visual step indicator to exact scheduled audio time without blocking the audio clock
+                const uiDelayMs = Math.max(0, (time - ctx.currentTime) * 1000);
+                const uiTimer = setTimeout(() => {
+                    drumsUiTimersRef.current.delete(uiTimer);
+                    if (isDrumsPlayingRef.current) {
+                        setCurrentDrumsStep(step);
+                    }
+                }, uiDelayMs);
+                drumsUiTimersRef.current.add(uiTimer);
+
+                drumsStepRef.current = (step + 1) % maxSteps;
+                const stepDurationSec = (60 / Math.max(20, drumsBpmRef.current)) / Math.max(1, drumsStepsPerBeatRef.current);
+                drumsNextNoteTimeRef.current += stepDurationSec;
+            }
+        };
+
+        scheduleLoop();
+        drumsTimerRef.current = setInterval(scheduleLoop, LOOKAHEAD_MS);
+    }, [clearDrumsTimers, playDrumKick, playDrumSnare, playDrumHihat, playDrumShaker]);
 
     // Handle Drums Play state changes
     useEffect(() => {
+        isDrumsPlayingRef.current = isDrumsPlaying;
         if (isDrumsPlaying) {
             if (!isCombo) {
                 setIsMetronomePlaying(false);
@@ -1373,22 +1443,20 @@ export default function PracticeSuiteModal({
                 setIsMetronomePlaying(false);
             }
 
-            drumsStepRef.current = 0;
-            
             if (activeTool === 'combosetup' && isMetronomePlayingRef.current) {
                 // Perfect Downbeat Sync: reset metronome and schedule both simultaneously
                 if (metronomeTimerRef.current) clearTimeout(metronomeTimerRef.current);
                 metronomeBeatRef.current = 0;
                 metronomeTick();
             }
-            
-            drumsTick();
+
+            startDrumsScheduler();
         } else {
-            if (drumsTimerRef.current) clearTimeout(drumsTimerRef.current);
+            clearDrumsTimers();
             setCurrentDrumsStep(-1);
         }
-        return () => { if (drumsTimerRef.current) clearTimeout(drumsTimerRef.current); };
-    }, [isDrumsPlaying, drumsTick, activeTool, isCombo, stopTanpuraNodes]); // eslint-disable-line
+        return () => { clearDrumsTimers(); };
+    }, [isDrumsPlaying, startDrumsScheduler, clearDrumsTimers, activeTool, isCombo, stopTanpuraNodes]); // eslint-disable-line
 
 
     // ── INTERACTIONS ────────────────────────────────────────────────────────
@@ -1495,11 +1563,15 @@ export default function PracticeSuiteModal({
             }
         }
         setDrumsGrid(newGrid);
-        
+
+        // Keep refs immediately in sync before restarting the audio scheduler
+        drumsGridRef.current = newGrid;
+        drumsStepsCountRef.current = sig.totalSteps;
+        drumsStepsPerBeatRef.current = sig.stepsPerBeat;
         drumsStepRef.current = 0;
+
         if (isDrumsPlaying) {
-            if (drumsTimerRef.current) clearTimeout(drumsTimerRef.current);
-            drumsTick();
+            startDrumsScheduler();
         } else {
             setCurrentDrumsStep(-1);
         }
@@ -1511,16 +1583,20 @@ export default function PracticeSuiteModal({
         if (matchingPreset) {
             loadDrumsPreset(matchingPreset);
         } else {
+            const emptyGrid = Array.from({ length: 4 }, () => Array(24).fill(false));
             setSelectedDrumsTimeSig(sig);
             setSelectedDrumsGrouping(sig.groupings[0]);
             setDrumsActiveStepsCount(sig.totalSteps);
             setSelectedDrumsPresetName('Custom Beat');
-            setDrumsGrid(Array.from({ length: 4 }, () => Array(24).fill(false)));
+            setDrumsGrid(emptyGrid);
 
+            drumsGridRef.current = emptyGrid;
+            drumsStepsCountRef.current = sig.totalSteps;
+            drumsStepsPerBeatRef.current = sig.stepsPerBeat;
             drumsStepRef.current = 0;
+
             if (isDrumsPlaying) {
-                if (drumsTimerRef.current) clearTimeout(drumsTimerRef.current);
-                drumsTick();
+                startDrumsScheduler();
             } else {
                 setCurrentDrumsStep(-1);
             }
@@ -1532,13 +1608,16 @@ export default function PracticeSuiteModal({
         setDrumsGrid(prev => {
             const next = prev.map(row => [...row]);
             next[trackIdx][stepIdx] = !next[trackIdx][stepIdx];
+            drumsGridRef.current = next;
             return next;
         });
         setSelectedDrumsPresetName('Custom Beat');
     };
 
     const handleClearGrid = () => {
-        setDrumsGrid(Array.from({ length: 4 }, () => Array(24).fill(false)));
+        const emptyGrid = Array.from({ length: 4 }, () => Array(24).fill(false));
+        drumsGridRef.current = emptyGrid;
+        setDrumsGrid(emptyGrid);
         setSelectedDrumsPresetName('Custom Beat');
     };
 
@@ -1547,11 +1626,12 @@ export default function PracticeSuiteModal({
         setIsTanpuraPlaying(false);
         setIsMetronomePlaying(false);
         setIsDrumsPlaying(false);
+        isDrumsPlayingRef.current = false;
         setIsTablaPlaying(false);
         tablaIsPlayingRef.current = false;
         stopTanpuraNodes();
         if (metronomeTimerRef.current) clearTimeout(metronomeTimerRef.current);
-        if (drumsTimerRef.current) clearTimeout(drumsTimerRef.current);
+        clearDrumsTimers();
         if (tablaSchedulerRef.current) clearTimeout(tablaSchedulerRef.current);
         onClose();
     };
@@ -1768,11 +1848,14 @@ export default function PracticeSuiteModal({
                         
                         <div className="flex items-center gap-2">
                             <button 
-                                onClick={async (e) => {
+                                onClick={(e) => {
                                     e.stopPropagation();
-                                    const ctx = getCtx();
-                                    if (ctx.state !== 'running') await ctx.resume();
-                                    setIsDrumsPlaying(prev => !prev);
+                                    unlockAudioContext();
+                                    setIsDrumsPlaying(prev => {
+                                        const next = !prev;
+                                        isDrumsPlayingRef.current = next;
+                                        return next;
+                                    });
                                 }}
                                 onTouchStart={e => e.stopPropagation()}
                                 className={`h-8 px-3 rounded-md font-extrabold text-[11px] tracking-wide uppercase transition-all flex items-center gap-1 shrink-0 cursor-pointer ${
@@ -2340,7 +2423,15 @@ export default function PracticeSuiteModal({
 
                             {/* Drums Play Control at bottom */}
                             <div className="pt-4 border-t border-white/5 flex flex-wrap justify-between items-center gap-4">
-                                <button onClick={() => setIsDrumsPlaying(!isDrumsPlaying)}
+                                <button
+                                    onClick={() => {
+                                        unlockAudioContext();
+                                        setIsDrumsPlaying(prev => {
+                                            const next = !prev;
+                                            isDrumsPlayingRef.current = next;
+                                            return next;
+                                        });
+                                    }}
                                     className={`h-12 px-10 rounded-xl font-bold text-sm tracking-wider uppercase transition-all flex items-center gap-2 ${isDrumsPlaying ? 'bg-white/10 border border-white/20 text-white hover:bg-white/15' : 'bg-[#d46211] text-white shadow-md shadow-orange-500/20 hover:bg-[#c05510]'}`}>
                                     {isDrumsPlaying ? <><Square className="w-3.5 h-3.5 fill-white" /> Stop Beats</> : <><Play className="w-3.5 h-3.5 fill-white" /> Play Beats</>}
                                 </button>
@@ -2564,7 +2655,14 @@ export default function PracticeSuiteModal({
                                     </div>
 
                                     <button 
-                                        onClick={() => setIsDrumsPlaying(!isDrumsPlaying)}
+                                        onClick={() => {
+                                            unlockAudioContext();
+                                            setIsDrumsPlaying(prev => {
+                                                const next = !prev;
+                                                isDrumsPlayingRef.current = next;
+                                                return next;
+                                            });
+                                        }}
                                         className={`w-full h-10 rounded-xl font-extrabold text-xs tracking-wider uppercase transition-all flex items-center justify-center gap-1.5 mt-auto ${isDrumsPlaying ? 'bg-white/10 border border-white/20 text-white hover:bg-white/15' : 'bg-[#d46211] text-white shadow-md shadow-orange-500/20 hover:bg-[#c05510]'}`}>
                                         {isDrumsPlaying ? <><Square className="w-3 h-3 fill-white" /> Stop Beats</> : <><Play className="w-3 h-3 fill-white" /> Play Beats</>}
                                     </button>

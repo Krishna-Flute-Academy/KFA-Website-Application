@@ -1017,27 +1017,29 @@ export default function StudentDashboardContainer() {
             }
             setAttendance(attRes.data || []);
             setNotifications(notifRes.data || []);
-            setCourseCategories(categoriesRes.data || []);
-            setCourseModules(modulesRes.data || []);
-            const normalizedChapters = (chaptersRes.data || []).map((chap: any) => {
-                if ((modulesRes.data || []).some((m: any) => m.id === chap.module_id)) {
-                    return chap;
-                }
-                const initMod = INITIAL_MODULES.find(im => im.id === chap.module_id);
-                if (initMod) {
-                    const matchingModule = (modulesRes.data || []).find((m: any) => 
-                        m.module_number === initMod.module_number ||
-                        m.title?.toLowerCase() === initMod.title?.toLowerCase()
-                    );
-                    if (matchingModule) {
-                        return { ...chap, module_id: matchingModule.id };
+            if (!categoriesRes.error) setCourseCategories(categoriesRes.data || []);
+            if (!modulesRes.error) setCourseModules(modulesRes.data || []);
+            if (!chaptersRes.error) {
+                const normalizedChapters = (chaptersRes.data || []).map((chap: any) => {
+                    if ((modulesRes.data || []).some((m: any) => m.id === chap.module_id)) {
+                        return chap;
                     }
-                }
-                return chap;
-            });
-            setCourseChapters(normalizedChapters);
-            setCourseLessons(lessonsRes.data || []);
-            setStudentProgress(progressRes.data || []);
+                    const initMod = INITIAL_MODULES.find(im => im.id === chap.module_id);
+                    if (initMod) {
+                        const matchingModule = (modulesRes.data || []).find((m: any) => 
+                            m.module_number === initMod.module_number ||
+                            m.title?.toLowerCase() === initMod.title?.toLowerCase()
+                        );
+                        if (matchingModule) {
+                            return { ...chap, module_id: matchingModule.id };
+                        }
+                    }
+                    return chap;
+                });
+                setCourseChapters(normalizedChapters);
+            }
+            if (!lessonsRes.error) setCourseLessons(lessonsRes.data || []);
+            if (!progressRes.error) setStudentProgress(progressRes.data || []);
             const rawMessages = messagesRes.data || [];
             setDirectMessages([...rawMessages].reverse());
 
@@ -2753,10 +2755,22 @@ export default function StudentDashboardContainer() {
     }, [learningFocus, sortedAllocatedLessons]);
 
     useEffect(() => {
-        if (featuredLesson) {
-            setSelectedTopic(featuredLesson);
-        }
-    }, [featuredLesson]);
+        setSelectedTopic((prev: any | null) => {
+            if (!prev) return featuredLesson || null;
+            const refreshed = courseLessons.find((l: any) => l.id === prev.id);
+            if (!refreshed) return prev;
+            if (
+                refreshed.title === prev.title &&
+                refreshed.material_url === prev.material_url &&
+                refreshed.material_type === prev.material_type &&
+                refreshed.audio_url === prev.audio_url &&
+                refreshed.link_url === prev.link_url
+            ) {
+                return prev;
+            }
+            return refreshed;
+        });
+    }, [featuredLesson, courseLessons]);
 
     // Automatically expand the parent module and chapter for the active selected topic
     useEffect(() => {
