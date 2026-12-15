@@ -284,9 +284,27 @@ export default function FeesManagementDashboard() {
         }
     }, [alertMessage]);
 
-    // 1. Initial Mount: Check Session, Fetch Profile, Mark Notifications Read (ONCE)
+    // 1. Initial Mount: Instant 0ms SWR Cache Hydration + Session/Profile Check + Mark Notifications Read (ONCE)
     useEffect(() => {
         let isMounted = true;
+
+        // Instant SWR cache hydration so Fees page renders in 0ms on revisit while fresh data loads in background
+        try {
+            const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem('kfa_fees_dashboard_cache_v1') : null;
+            if (cachedRaw) {
+                const cached = JSON.parse(cachedRaw);
+                if (cached?.cacheVersion === 1 && Array.isArray(cached.students) && Array.isArray(cached.payments)) {
+                    if (cached.teacherProfile) setTeacherProfile(cached.teacherProfile);
+                    setStudents(cached.students);
+                    setPayments(cached.payments);
+                    if (cached.studentMetricsMap) setStudentMetricsMap(cached.studentMetricsMap);
+                    setLoading(false);
+                }
+            }
+        } catch {
+            // Ignore malformed cache
+        }
+
         const initDashboard = async () => {
             try {
                 const { data: { session } } = await supabaseAuth.auth.getSession();
@@ -357,9 +375,15 @@ export default function FeesManagementDashboard() {
         };
     }, [router]);
 
+    const teacherProfileId = teacherProfile?.id ?? null;
+    const teacherProfileRef = useRef(teacherProfile);
+    useEffect(() => {
+        teacherProfileRef.current = teacherProfile;
+    }, [teacherProfile]);
+
     // 3. Fast Data Fetching (Parallelized, Coalesced, Client-Side Instant Search/Filter)
     const fetchData = useCallback(async () => {
-        if (!teacherProfile) return;
+        if (!teacherProfileId) return;
         if (inFlightFetchRef.current) {
             pendingRefetchRef.current = true;
             return;
@@ -391,8 +415,8 @@ export default function FeesManagementDashboard() {
                 .eq('status', 'active')
                 .order('name', { ascending: true });
 
-            // Fetch independent datasets in parallel (eliminates sequential waterfall for schedules & holidays)
-            const [studentsRes, paymentsRes, schedRes, holidaysRes] = await Promise.all([
+            // Fetch ALL 7 independent datasets in ONE single parallel round-trip (eliminates 2nd sequential waterfall)
+            const [studentsRes, paymentsRes, schedRes, holidaysRes, attRes, ovRes, lvsRes] = await Promise.all([
                 studentsQuery,
                 supabaseAuth
                     .from('fees_payments')
@@ -414,7 +438,17 @@ export default function FeesManagementDashboard() {
                 supabaseAuth
                     .from('classroom_holidays')
                     .select('id, classroom_id, holiday_date, holiday_type, alternative_date, reason, status')
-                    .eq('status', 'active')
+                    .eq('status', 'active'),
+                supabaseAuth
+                    .from('attendance')
+                    .select('id, student_id, classroom_id, date, status, on_behalf_of_date'),
+                supabaseAuth
+                    .from('session_student_overrides')
+                    .select('id, student_id, target_classroom_id, override_date, reason'),
+                supabaseAuth
+                    .from('leave_requests')
+                    .select('id, student_id, classroom_id, class_date, status')
+                    .eq('status', 'approved')
             ]);
 
             if (studentsRes.data) {
@@ -470,10 +504,11 @@ export default function FeesManagementDashboard() {
                     });
                 setStudents(formatted);
 
-                // Batch-fetch operational records for all loaded students to compute dynamic fee metrics
-                const allStudentIds = formatted.map(s => s.id);
-                if (allStudentIds.length > 0) {
-                    const paymentsList = (paymentsRes.data || []) as PaymentRecord[];
+                const paymentsList = (paymentsRes.data || []) as PaymentRecord[];
+                const newMetrics: Record<string, StudentFeeCycleMetrics> = {};
+
+                if (formatted.length > 0) {
+                    const activeStudentIdSet = new Set(formatted.map(s => s.id));
                     const studentPaymentsMap: Record<string, PaymentRecord[]> = {};
                     paymentsList.forEach(p => {
                         if (!studentPaymentsMap[p.student_id]) studentPaymentsMap[p.student_id] = [];
@@ -482,27 +517,10 @@ export default function FeesManagementDashboard() {
 
                     const now = new Date();
 
-                    // Batch-fetch all operational records for the loaded students without artificial rolling lower-bound
-                    // to ensure authoritative ledger calculation has symmetrical lifetime payment and attendance scope.
-                    const [attRes, ovRes, lvsRes] = await Promise.all([
-                        supabaseAuth
-                            .from('attendance')
-                            .select('id, student_id, classroom_id, date, status, on_behalf_of_date')
-                            .in('student_id', allStudentIds),
-                        supabaseAuth
-                            .from('session_student_overrides')
-                            .select('id, student_id, target_classroom_id, override_date, reason')
-                            .in('student_id', allStudentIds),
-                        supabaseAuth
-                            .from('leave_requests')
-                            .select('id, student_id, classroom_id, class_date, status')
-                            .in('student_id', allStudentIds)
-                            .eq('status', 'approved')
-                    ]);
-
                     // Pre-group operational records by student_id for O(1) per-student lookup (eliminates O(N*A) scan)
                     const attendanceByStudent = new Map<string, any[]>();
                     (attRes.data || []).forEach((a: any) => {
+                        if (!activeStudentIdSet.has(a.student_id)) return;
                         let list = attendanceByStudent.get(a.student_id);
                         if (!list) {
                             list = [];
@@ -513,6 +531,7 @@ export default function FeesManagementDashboard() {
 
                     const overridesByStudent = new Map<string, any[]>();
                     (ovRes.data || []).forEach((o: any) => {
+                        if (!activeStudentIdSet.has(o.student_id)) return;
                         let list = overridesByStudent.get(o.student_id);
                         if (!list) {
                             list = [];
@@ -523,6 +542,7 @@ export default function FeesManagementDashboard() {
 
                     const leavesByStudent = new Map<string, any[]>();
                     (lvsRes.data || []).forEach((l: any) => {
+                        if (!activeStudentIdSet.has(l.student_id)) return;
                         let list = leavesByStudent.get(l.student_id);
                         if (!list) {
                             list = [];
@@ -543,7 +563,6 @@ export default function FeesManagementDashboard() {
                         classroomHolidays: allHolidays
                     };
 
-                    const newMetrics: Record<string, StudentFeeCycleMetrics> = {};
                     formatted.forEach(s => {
                         const sClassrooms = (s.classroom_students_raw || []).map((cs: any) => ({
                             id: cs.classroom_id || cs.classrooms?.id,
@@ -565,6 +584,21 @@ export default function FeesManagementDashboard() {
                     });
                     setStudentMetricsMap(newMetrics);
                 }
+
+                // Persist SWR cache for 0ms mount on subsequent visits
+                try {
+                    if (typeof window !== 'undefined') {
+                        localStorage.setItem('kfa_fees_dashboard_cache_v1', JSON.stringify({
+                            cacheVersion: 1,
+                            teacherProfile: teacherProfileRef.current,
+                            students: formatted,
+                            payments: paymentsList,
+                            studentMetricsMap: newMetrics
+                        }));
+                    }
+                } catch {
+                    // Ignore storage quota errors
+                }
             }
 
             if (paymentsRes.data) {
@@ -582,7 +616,7 @@ export default function FeesManagementDashboard() {
                 fetchDataRef.current?.();
             }
         }
-    }, [teacherProfile]);
+    }, [teacherProfileId]);
 
     const fetchDataRef = useRef(fetchData);
     useEffect(() => {
@@ -590,12 +624,17 @@ export default function FeesManagementDashboard() {
     }, [fetchData]);
 
     useEffect(() => {
-        if (teacherProfile) {
+        if (teacherProfileId) {
             fetchData();
         }
-    }, [teacherProfile, fetchData]);
+    }, [teacherProfileId, fetchData]);
 
     const handleLogout = async () => {
+        try {
+            if (typeof window !== 'undefined') {
+                localStorage.removeItem('kfa_fees_dashboard_cache_v1');
+            }
+        } catch {}
         await supabaseAuth.auth.signOut();
         router.push('/');
     };

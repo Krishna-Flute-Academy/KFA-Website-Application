@@ -702,56 +702,86 @@ export default function StudentDirectory() {
                     ? studentsBaseReq
                     : studentsBaseReq.eq('teacher_id', userId);
 
-                const [
-                    { data: rooms },
-                    teachersData,
-                    { data: activeSessions },
-                    { data: studentsData, error: studentsError }
-                ] = await Promise.all([
-                    roomsReq,
-                    teachersReq,
-                    sessionsReq,
-                    studentsReq
-                ]);
+                let rooms: any[] | null = null;
+                let teachersData: any[] | null = null;
+                let activeSessions: any[] | null = null;
+                let studentsData: any[] | null = null;
+                let studentsError: any = null;
+                let allAttendance: any[] | null = null;
+                let allProgress: any[] | null = null;
+                let allAssignments: any[] | null = null;
+                let allSpotlights: any[] | null = null;
 
-                // 2. Fetch scoped secondary student data (attendance, completed topics, assignments with due dates, teacher spotlights)
-                const studentIds = (studentsData || []).map(s => s.id);
+                if (isAdminUser) {
+                    // Admin: fetch ALL 8 independent datasets in ONE single parallel round-trip (eliminates 2nd waterfall)
+                    const [
+                        roomsRes,
+                        tData,
+                        sessRes,
+                        stuRes,
+                        attRes,
+                        progRes,
+                        asgRes,
+                        spotRes
+                    ] = await Promise.all([
+                        roomsReq,
+                        teachersReq,
+                        sessionsReq,
+                        studentsReq,
+                        supabaseAuth.from('attendance').select('student_id, status'),
+                        supabaseAuth.from('student_topic_progress').select('student_id, lesson_id').eq('status', 'completed'),
+                        supabaseAuth.from('assignment_students').select('student_id, status, assignments(id, title, due_date)'),
+                        supabaseAuth.from('student_curriculum_spotlights').select('student_id, lesson_id, spotlight_type, created_at').eq('spotlight_type', 'teacher')
+                    ]);
+                    rooms = roomsRes.data;
+                    teachersData = tData;
+                    activeSessions = sessRes.data;
+                    studentsData = stuRes.data;
+                    studentsError = stuRes.error;
+                    allAttendance = attRes.data;
+                    allProgress = progRes.data;
+                    allAssignments = asgRes.data;
+                    allSpotlights = spotRes.data;
+                } else {
+                    const [
+                        roomsRes,
+                        tData,
+                        sessRes,
+                        stuRes
+                    ] = await Promise.all([
+                        roomsReq,
+                        teachersReq,
+                        sessionsReq,
+                        studentsReq
+                    ]);
+                    rooms = roomsRes.data;
+                    teachersData = tData;
+                    activeSessions = sessRes.data;
+                    studentsData = stuRes.data;
+                    studentsError = stuRes.error;
 
-                const attendancePromise = isAdminUser
-                    ? supabaseAuth.from('attendance').select('student_id, status')
-                    : studentIds.length > 0
-                        ? supabaseAuth.from('attendance').select('student_id, status').in('student_id', studentIds)
-                        : Promise.resolve({ data: [] as any });
+                    // 2. Fetch scoped secondary student data for non-admin teacher
+                    const studentIds = (studentsData || []).map(s => s.id);
 
-                const progressPromise = isAdminUser
-                    ? supabaseAuth.from('student_topic_progress').select('student_id, lesson_id').eq('status', 'completed')
-                    : studentIds.length > 0
-                        ? supabaseAuth.from('student_topic_progress').select('student_id, lesson_id').eq('status', 'completed').in('student_id', studentIds)
-                        : Promise.resolve({ data: [] as any });
+                    const [
+                        attRes,
+                        progRes,
+                        asgRes,
+                        spotRes
+                    ] = studentIds.length > 0
+                        ? await Promise.all([
+                            supabaseAuth.from('attendance').select('student_id, status').in('student_id', studentIds),
+                            supabaseAuth.from('student_topic_progress').select('student_id, lesson_id').eq('status', 'completed').in('student_id', studentIds),
+                            supabaseAuth.from('assignment_students').select('student_id, status, assignments(id, title, due_date)').in('student_id', studentIds),
+                            supabaseAuth.from('student_curriculum_spotlights').select('student_id, lesson_id, spotlight_type, created_at').eq('spotlight_type', 'teacher').in('student_id', studentIds)
+                        ])
+                        : [{ data: [] as any }, { data: [] as any }, { data: [] as any }, { data: [] as any }];
 
-                const assignmentsPromise = isAdminUser
-                    ? supabaseAuth.from('assignment_students').select('student_id, status, assignments(id, title, due_date)')
-                    : studentIds.length > 0
-                        ? supabaseAuth.from('assignment_students').select('student_id, status, assignments(id, title, due_date)').in('student_id', studentIds)
-                        : Promise.resolve({ data: [] as any });
-
-                const spotlightsPromise = isAdminUser
-                    ? supabaseAuth.from('student_curriculum_spotlights').select('student_id, lesson_id, spotlight_type, created_at').eq('spotlight_type', 'teacher')
-                    : studentIds.length > 0
-                        ? supabaseAuth.from('student_curriculum_spotlights').select('student_id, lesson_id, spotlight_type, created_at').eq('spotlight_type', 'teacher').in('student_id', studentIds)
-                        : Promise.resolve({ data: [] as any });
-
-                const [
-                    { data: allAttendance },
-                    { data: allProgress },
-                    { data: allAssignments },
-                    { data: allSpotlights }
-                ] = await Promise.all([
-                    attendancePromise,
-                    progressPromise,
-                    assignmentsPromise,
-                    spotlightsPromise
-                ]);
+                    allAttendance = attRes.data;
+                    allProgress = progRes.data;
+                    allAssignments = asgRes.data;
+                    allSpotlights = spotRes.data;
+                }
 
                 if (rooms) setClassrooms(rooms);
 

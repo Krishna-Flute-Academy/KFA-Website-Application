@@ -29,10 +29,36 @@ const isNetworkError = (error: any) => {
            (error.name === 'TypeError' && msg.includes('fetch'));
 };
 
-// Cache storage usage at the module level to persist across client-side page transitions
+// Cache storage usage & sidebar counters at the module level to persist across client-side page transitions
 let cachedStorageUsed: number | null = null;
 let cachedStorageTime = 0;
-const STORAGE_CACHE_DURATION = 60 * 1000; // 1 minute
+const STORAGE_CACHE_DURATION = 10 * 60 * 1000; // 10 minutes (storage size rarely changes)
+
+interface SidebarCountersCache {
+    key: string;
+    timestamp: number;
+    unassignedCount: number;
+    pendingLeavesCount: number;
+    pendingPaymentsCount: number;
+    unreadFeesCount: number;
+    unreadTasksCount: number;
+    unreadMessagesCount: number;
+}
+let cachedSidebarCounters: SidebarCountersCache | null = null;
+const COUNTERS_CACHE_DURATION = 45 * 1000; // 45 seconds
+
+let cachedLiveSession: {
+    key: string;
+    timestamp: number;
+    session: {
+        classroomId: string;
+        classroomName: string;
+        sessionType: 'online' | 'offline';
+        sessionDate: string;
+        startedAt: number;
+    } | null;
+} | null = null;
+const LIVE_SESSION_CACHE_DURATION = 20 * 1000; // 20 seconds (instant updates via window events + realtime)
 
 export default function TeacherSidebar({ teacherProfile, handleLogout }: TeacherSidebarProps) {
     const pathname = usePathname();
@@ -42,14 +68,14 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
         sessionType: 'online' | 'offline';
         sessionDate: string;
         startedAt: number;
-    } | null>(null);
+    } | null>(() => cachedLiveSession?.session ?? null);
     const [secondsElapsed, setSecondsElapsed] = useState(0);
-    const [unassignedCount, setUnassignedCount] = useState(0);
-    const [pendingLeavesCount, setPendingLeavesCount] = useState(0);
-    const [pendingPaymentsCount, setPendingPaymentsCount] = useState(0);
-    const [unreadFeesCount, setUnreadFeesCount] = useState(0);
-    const [unreadTasksCount, setUnreadTasksCount] = useState(0);
-    const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
+    const [unassignedCount, setUnassignedCount] = useState(() => cachedSidebarCounters?.unassignedCount ?? 0);
+    const [pendingLeavesCount, setPendingLeavesCount] = useState(() => cachedSidebarCounters?.pendingLeavesCount ?? 0);
+    const [pendingPaymentsCount, setPendingPaymentsCount] = useState(() => cachedSidebarCounters?.pendingPaymentsCount ?? 0);
+    const [unreadFeesCount, setUnreadFeesCount] = useState(() => cachedSidebarCounters?.unreadFeesCount ?? 0);
+    const [unreadTasksCount, setUnreadTasksCount] = useState(() => cachedSidebarCounters?.unreadTasksCount ?? 0);
+    const [unreadMessagesCount, setUnreadMessagesCount] = useState(() => cachedSidebarCounters?.unreadMessagesCount ?? 0);
     const [isEndingSession, setIsEndingSession] = useState(false);
     const [confirmEndSidebar, setConfirmEndSidebar] = useState(false);
 
@@ -267,74 +293,43 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
                      (pathname?.startsWith('/admin-dashboard') ? 'admin' : localRole);
 
     useEffect(() => {
-        const fetchStorageStatus = async () => {
-            const now = Date.now();
-            if (cachedStorageUsed !== null && (now - cachedStorageTime) < STORAGE_CACHE_DURATION) {
-                setStorageUsed(cachedStorageUsed);
-                setIsFetchingStorage(false);
-                return;
-            }
+        const now = Date.now();
+        if (cachedStorageUsed !== null && (now - cachedStorageTime) < STORAGE_CACHE_DURATION) {
+            setStorageUsed(cachedStorageUsed);
+            setIsFetchingStorage(false);
+            return;
+        }
 
+        // Defer non-critical storage size calculation so it never competes with page data queries
+        const timer = setTimeout(async () => {
             try {
+                const results = await Promise.allSettled([
+                    supabase.storage.from('blog_images').list('', { limit: 1000, recursive: true } as any),
+                    supabase.storage.from('gallery').list('', { limit: 1000, recursive: true } as any),
+                    supabaseAuth.storage.from('class_notes').list('', { limit: 1000, recursive: true } as any),
+                    supabaseAuth.storage.from('inventory_materials').list('', { limit: 1000, recursive: true } as any)
+                ]);
+
                 let totalBytes = 0;
-
-                // 1. Fetch from Main Supabase
-                try {
-                    const { data: blogFiles } = await supabase.storage.from('blog_images').list('', { limit: 1000, recursive: true } as any);
-                    if (blogFiles) {
-                        blogFiles.forEach(f => {
+                results.forEach(res => {
+                    if (res.status === 'fulfilled' && res.value?.data) {
+                        res.value.data.forEach((f: any) => {
                             totalBytes += f.metadata?.size || 0;
                         });
                     }
-                } catch (e) {
-                    console.warn('Error fetching Main Supabase blog_images storage:', e);
-                }
-
-                try {
-                    const { data: galleryFiles } = await supabase.storage.from('gallery').list('', { limit: 1000, recursive: true } as any);
-                    if (galleryFiles) {
-                        galleryFiles.forEach(f => {
-                            totalBytes += f.metadata?.size || 0;
-                        });
-                    }
-                } catch (e) {
-                    console.warn('Error fetching Main Supabase gallery storage:', e);
-                }
-
-                // 2. Fetch from Auth Supabase
-                try {
-                    const { data: classNotesFiles } = await supabaseAuth.storage.from('class_notes').list('', { limit: 1000, recursive: true } as any);
-                    if (classNotesFiles) {
-                        classNotesFiles.forEach(f => {
-                            totalBytes += f.metadata?.size || 0;
-                        });
-                    }
-                } catch (e) {
-                    console.warn('Error fetching Auth Supabase class_notes storage:', e);
-                }
-
-                try {
-                    const { data: inventoryFiles } = await supabaseAuth.storage.from('inventory_materials').list('', { limit: 1000, recursive: true } as any);
-                    if (inventoryFiles) {
-                        inventoryFiles.forEach(f => {
-                            totalBytes += f.metadata?.size || 0;
-                        });
-                    }
-                } catch (e) {
-                    console.warn('Error fetching Auth Supabase inventory_materials storage:', e);
-                }
+                });
 
                 cachedStorageUsed = totalBytes;
-                cachedStorageTime = now;
+                cachedStorageTime = Date.now();
                 setStorageUsed(totalBytes);
             } catch (error) {
                 console.error('Failed to calculate storage size:', error);
             } finally {
                 setIsFetchingStorage(false);
             }
-        };
+        }, 2500);
 
-        fetchStorageStatus();
+        return () => clearTimeout(timer);
     }, []);
 
     const formatStorageSize = (bytes: number) => {
@@ -351,10 +346,17 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
     const isLiveCheckingRef = useRef(false);
     const isAdminCheckingRef = useRef(false);
 
-    // Live classroom checking routine
-    const checkActiveSessionInDB = useCallback(async () => {
+    // Live classroom checking routine (with short module cache across page navigations)
+    const checkActiveSessionInDB = useCallback(async (force = false) => {
         if (typeof document !== 'undefined' && document.hidden) return;
         if (isLiveCheckingRef.current || !teacherProfile?.id) return;
+
+        const cacheKey = `${teacherProfile.id}_${userRole}`;
+        if (!force && cachedLiveSession && cachedLiveSession.key === cacheKey && (Date.now() - cachedLiveSession.timestamp) < LIVE_SESSION_CACHE_DURATION) {
+            setActiveSession(cachedLiveSession.session);
+            return;
+        }
+
         isLiveCheckingRef.current = true;
 
         try {
@@ -380,14 +382,17 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
                         ? new Date(room.live_session_started_at).toISOString().split('T')[0]
                         : new Date().toISOString().split('T')[0];
 
-                    setActiveSession({
+                    const nextSession = {
                         classroomId: room.id,
                         classroomName: room.name,
-                        sessionType: room.live_meeting_link ? 'online' : 'offline',
+                        sessionType: (room.live_meeting_link ? 'online' : 'offline') as 'online' | 'offline',
                         sessionDate: sessionDateStr,
                         startedAt: startedTime
-                    });
+                    };
+                    cachedLiveSession = { key: cacheKey, timestamp: Date.now(), session: nextSession };
+                    setActiveSession(nextSession);
                 } else {
+                    cachedLiveSession = { key: cacheKey, timestamp: Date.now(), session: null };
                     setActiveSession(null);
                 }
             }
@@ -401,11 +406,31 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
     useEffect(() => {
         if (!teacherProfile?.id) return;
 
-        // Administrative counters polling routine (batched)
-        const fetchAdminCounters = async () => {
+        // Administrative counters polling routine (batched + cached across page navigations)
+        const fetchAdminCounters = async (force = false) => {
             if (typeof document !== 'undefined' && document.hidden) return;
             if (isAdminCheckingRef.current || !teacherProfile?.id) return;
+
+            const cacheKey = `${teacherProfile.id}_${userRole}`;
+            if (!force && cachedSidebarCounters && cachedSidebarCounters.key === cacheKey && (Date.now() - cachedSidebarCounters.timestamp) < COUNTERS_CACHE_DURATION) {
+                setUnassignedCount(cachedSidebarCounters.unassignedCount);
+                setPendingPaymentsCount(cachedSidebarCounters.pendingPaymentsCount);
+                setPendingLeavesCount(cachedSidebarCounters.pendingLeavesCount);
+                setUnreadFeesCount(cachedSidebarCounters.unreadFeesCount);
+                setUnreadTasksCount(cachedSidebarCounters.unreadTasksCount);
+                setUnreadMessagesCount(cachedSidebarCounters.unreadMessagesCount);
+                return;
+            }
+
             isAdminCheckingRef.current = true;
+            const nextCounts = {
+                unassignedCount: cachedSidebarCounters?.unassignedCount ?? 0,
+                pendingPaymentsCount: cachedSidebarCounters?.pendingPaymentsCount ?? 0,
+                pendingLeavesCount: cachedSidebarCounters?.pendingLeavesCount ?? 0,
+                unreadFeesCount: cachedSidebarCounters?.unreadFeesCount ?? 0,
+                unreadTasksCount: cachedSidebarCounters?.unreadTasksCount ?? 0,
+                unreadMessagesCount: cachedSidebarCounters?.unreadMessagesCount ?? 0
+            };
 
             try {
                 const isUserAdmin = userRole === 'admin';
@@ -422,7 +447,10 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
                                     .select('id', { count: 'exact', head: true })
                                     .in('role', ['student', 'pending'])
                                     .is('teacher_id', null);
-                                if (!error && count !== null) setUnassignedCount(count);
+                                if (!error && count !== null) {
+                                    nextCounts.unassignedCount = count;
+                                    setUnassignedCount(count);
+                                }
                             } catch (err: any) {
                                 console.warn('Notice fetching unassigned count:', err?.message || err);
                             }
@@ -439,7 +467,10 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
                                     .from('fees_payments')
                                     .select('id', { count: 'exact', head: true })
                                     .eq('status', 'pending_approval');
-                                if (!error && count !== null) setPendingPaymentsCount(count);
+                                if (!error && count !== null) {
+                                    nextCounts.pendingPaymentsCount = count;
+                                    setPendingPaymentsCount(count);
+                                }
                             } catch (err: any) {
                                 console.warn('Notice fetching pending payments count:', err?.message || err);
                             }
@@ -456,7 +487,10 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
                                     .from('leave_requests')
                                     .select('id', { count: 'exact', head: true })
                                     .eq('status', 'pending');
-                                if (!error && count !== null) setPendingLeavesCount(count);
+                                if (!error && count !== null) {
+                                    nextCounts.pendingLeavesCount = count;
+                                    setPendingLeavesCount(count);
+                                }
                             } else {
                                 const { data: classrooms, error: roomsErr } = await supabaseAuth
                                     .from('classrooms')
@@ -470,8 +504,12 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
                                             .select('id', { count: 'exact', head: true })
                                             .eq('status', 'pending')
                                             .in('classroom_id', roomIds);
-                                        if (!countErr && count !== null) setPendingLeavesCount(count);
+                                        if (!countErr && count !== null) {
+                                            nextCounts.pendingLeavesCount = count;
+                                            setPendingLeavesCount(count);
+                                        }
                                     } else {
+                                        nextCounts.pendingLeavesCount = 0;
                                         setPendingLeavesCount(0);
                                     }
                                 }
@@ -501,6 +539,9 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
                                     else if (n.type === 'tasks') tasks++;
                                     else if (n.type === 'messages') messages++;
                                 });
+                                nextCounts.unreadFeesCount = fees;
+                                nextCounts.unreadTasksCount = tasks;
+                                nextCounts.unreadMessagesCount = messages;
                                 setUnreadFeesCount(fees);
                                 setUnreadTasksCount(tasks);
                                 setUnreadMessagesCount(messages);
@@ -512,6 +553,11 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
                 );
 
                 await Promise.allSettled(promises);
+                cachedSidebarCounters = {
+                    key: cacheKey,
+                    timestamp: Date.now(),
+                    ...nextCounts
+                };
             } catch (error: any) {
                 console.warn('Notice in sidebar counts polling:', error?.message || error);
             } finally {
@@ -536,11 +582,13 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
         const handleSessionStarted = () => {
             const local = getLocalActiveSession();
             if (local) {
+                cachedLiveSession = { key: `${teacherProfile.id}_${userRole}`, timestamp: Date.now(), session: local };
                 setActiveSession(local);
             }
-            checkActiveSessionInDB();
+            checkActiveSessionInDB(true);
         };
         const handleSessionEnded = () => {
+            cachedLiveSession = { key: `${teacherProfile.id}_${userRole}`, timestamp: Date.now(), session: null };
             setActiveSession(null);
             setConfirmEndSidebar(false);
         };
@@ -563,7 +611,7 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
                 'postgres_changes',
                 { event: '*', schema: 'public', table: 'classrooms' },
                 () => {
-                    checkActiveSessionInDB();
+                    checkActiveSessionInDB(true);
                 }
             )
             .subscribe();
@@ -929,7 +977,7 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
                                     setActiveSession(null);
                                 } catch (err: any) {
                                     console.error('Error ending class session from sidebar:', err);
-                                    checkActiveSessionInDB();
+                                    checkActiveSessionInDB(true);
                                 } finally {
                                     setIsEndingSession(false);
                                 }

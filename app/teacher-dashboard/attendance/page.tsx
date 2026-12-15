@@ -410,10 +410,30 @@ function AttendancePageContent() {
         return `${hours}:${m} ${ampm}`;
     }
 
-    // Authenticate & Load initial meta-data
+    // Authenticate & Load initial meta-data (0ms SWR metadata cache + 1-shot parallel fetch; attendance records stay live/uncached)
     useEffect(() => {
+        // Instant 0ms metadata shell hydration (only classrooms/schedules/holidays/special-sessions — never attendance records)
+        let hasCachedMeta = false;
+        try {
+            const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem('kfa_attendance_meta_cache_v1') : null;
+            if (cachedRaw) {
+                const cached = JSON.parse(cachedRaw);
+                if (cached?.cacheVersion === 1 && Array.isArray(cached.classrooms)) {
+                    if (cached.teacherProfile) setTeacherProfile(cached.teacherProfile);
+                    setClassrooms(cached.classrooms);
+                    if (Array.isArray(cached.allSchedules)) setAllSchedules(cached.allSchedules);
+                    if (Array.isArray(cached.classroomHolidays)) setClassroomHolidays(cached.classroomHolidays);
+                    if (Array.isArray(cached.temporaryClasses)) setTemporaryClasses(cached.temporaryClasses);
+                    setLoading(false);
+                    hasCachedMeta = true;
+                }
+            }
+        } catch {
+            // Ignore malformed cache
+        }
+
         const checkAuthAndLoad = async () => {
-            setLoading(true);
+            if (!hasCachedMeta) setLoading(true);
             try {
                 const { data: { session } } = await supabaseAuth.auth.getSession();
                 if (!session) {
@@ -434,17 +454,52 @@ function AttendancePageContent() {
 
                 const cachedRole = typeof window !== 'undefined' ? localStorage.getItem('kfa-user-role') : null;
                 const userRole = cachedRole || profile.role;
-                setTeacherProfile({ id: profile.id, name: profile.name, email: profile.email, phone: profile.phone, role: userRole, profile_pic_url: profile.profile_pic_url });
+                const nextProfile = { id: profile.id, name: profile.name, email: profile.email, phone: profile.phone, role: userRole, profile_pic_url: profile.profile_pic_url };
+                setTeacherProfile(nextProfile);
                 const isAdmin = userRole === 'admin';
-                
-                // 1. Fetch classrooms
+
                 const classesQuery = supabaseAuth
                     .from('classrooms')
                     .select('id, name, type, status');
-                const { data: classesData } = isAdmin
-                    ? await classesQuery
-                    : await classesQuery.eq('teacher_id', session.user.id);
-                
+                const tempClassesQuery = supabaseAuth
+                    .from('temporary_classes')
+                    .select('*')
+                    .order('start_time', { ascending: true });
+
+                let classesData: any[] | null = null;
+                let tempClassesData: any[] | null = null;
+                let schedulesData: any[] | null = null;
+                let holidaysData: any[] | null = null;
+
+                if (isAdmin) {
+                    // Admin: fetch classrooms, temporary classes, schedules, and holidays in ONE single parallel round-trip
+                    const [classesRes, tempRes, schedRes, holRes] = await Promise.all([
+                        classesQuery,
+                        tempClassesQuery,
+                        supabaseAuth
+                            .from('batch_schedules')
+                            .select('id, classroom_id, day_of_week, start_time, end_time')
+                            .order('day_of_week', { ascending: true })
+                            .order('start_time', { ascending: true }),
+                        supabaseAuth
+                            .from('classroom_holidays')
+                            .select('id, classroom_id, holiday_date, holiday_type, alternative_date, alternative_start_time, alternative_end_time, reason, status')
+                            .eq('status', 'active')
+                    ]);
+                    classesData = classesRes.data;
+                    tempClassesData = tempRes.data;
+                    schedulesData = schedRes.data;
+                    holidaysData = holRes.data;
+                } else {
+                    // Teacher: fetch own classrooms + own temporary classes in parallel first, then scoped schedules + holidays in parallel
+                    const [classesRes, tempRes] = await Promise.all([
+                        classesQuery.eq('teacher_id', session.user.id),
+                        tempClassesQuery.eq('teacher_id', session.user.id)
+                    ]);
+                    classesData = classesRes.data;
+                    tempClassesData = tempRes.data;
+                }
+
                 const allClassroomsRaw = classesData || [];
                 const shadowRoomStatusById = new Map<string, string>(
                     allClassroomsRaw.map(c => [c.id, (c.status || 'active').toLowerCase()])
@@ -456,36 +511,41 @@ function AttendancePageContent() {
                 });
                 setClassrooms(loadedClassrooms);
 
-                // 2. Fetch all batch schedules & active classroom holidays in parallel
-                if (loadedClassrooms.length > 0) {
-                    const roomIds = loadedClassrooms.map(c => c.id);
-                    const [{ data: schedulesData }, { data: holidaysData }] = await Promise.all([
+                const roomIds = loadedClassrooms.map(c => c.id);
+                const roomIdSet = new Set(roomIds);
+
+                if (isAdmin) {
+                    const filteredSchedules = (schedulesData || []).filter(s => roomIdSet.has(s.classroom_id));
+                    const filteredHolidays = (holidaysData || []).filter(h => roomIdSet.has(h.classroom_id));
+                    setAllSchedules(filteredSchedules);
+                    setClassroomHolidays(filteredHolidays);
+                    schedulesData = filteredSchedules;
+                    holidaysData = filteredHolidays;
+                } else if (roomIds.length > 0) {
+                    const [{ data: tSched }, { data: tHol }] = await Promise.all([
                         supabaseAuth
                             .from('batch_schedules')
-                            .select('*')
+                            .select('id, classroom_id, day_of_week, start_time, end_time')
                             .in('classroom_id', roomIds)
                             .order('day_of_week', { ascending: true })
                             .order('start_time', { ascending: true }),
                         supabaseAuth
                             .from('classroom_holidays')
-                            .select('*')
+                            .select('id, classroom_id, holiday_date, holiday_type, alternative_date, alternative_start_time, alternative_end_time, reason, status')
                             .in('classroom_id', roomIds)
                             .eq('status', 'active')
                     ]);
-                    
-                    setAllSchedules(schedulesData || []);
-                    setClassroomHolidays(holidaysData || []);
+                    schedulesData = tSched || [];
+                    holidaysData = tHol || [];
+                    setAllSchedules(schedulesData);
+                    setClassroomHolidays(holidaysData);
+                } else {
+                    schedulesData = [];
+                    holidaysData = [];
+                    setAllSchedules([]);
+                    setClassroomHolidays([]);
                 }
 
-                // 3. Fetch all temporary classes (ordered by time ascending)
-                const tempClassesQuery = supabaseAuth
-                    .from('temporary_classes')
-                    .select('*')
-                    .order('start_time', { ascending: true });
-                const { data: tempClassesData } = isAdmin
-                    ? await tempClassesQuery
-                    : await tempClassesQuery.eq('teacher_id', session.user.id);
-                
                 const loadedTempClasses = (tempClassesData || []).filter(tc => {
                     const lifecycle = (tc.lifecycle_status || 'scheduled').toLowerCase();
                     if (lifecycle === 'cancelled') return false;
@@ -498,6 +558,22 @@ function AttendancePageContent() {
                     return true;
                 });
                 setTemporaryClasses(loadedTempClasses);
+
+                // Persist metadata shell cache for 0ms mount on subsequent visits (attendance records remain uncached)
+                try {
+                    if (typeof window !== 'undefined') {
+                        localStorage.setItem('kfa_attendance_meta_cache_v1', JSON.stringify({
+                            cacheVersion: 1,
+                            teacherProfile: nextProfile,
+                            classrooms: loadedClassrooms,
+                            allSchedules: schedulesData || [],
+                            classroomHolidays: holidaysData || [],
+                            temporaryClasses: loadedTempClasses
+                        }));
+                    }
+                } catch {
+                    // Ignore storage quota errors
+                }
 
                 // Validate expandedBatchId from URL
                 if (expandedBatchId && !isAdmin) {
@@ -721,7 +797,7 @@ function AttendancePageContent() {
                     : Promise.resolve({ data: [] });
 
                 const attendancePromise = allBatchIds.length > 0
-                    ? supabaseAuth.from('attendance').select('*').in('classroom_id', allBatchIds).eq('date', selectedDate)
+                    ? supabaseAuth.from('attendance').select('id, student_id, classroom_id, status, on_behalf_of_date').in('classroom_id', allBatchIds).eq('date', selectedDate)
                     : Promise.resolve({ data: [] });
 
                 const coveredPromise = supabaseAuth

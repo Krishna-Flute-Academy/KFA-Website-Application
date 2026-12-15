@@ -776,23 +776,78 @@ export default function ClassroomsPage() {
             if (!profile) return;
 
             const isAdminUser = profile.role === 'admin';
+            const classroomColumns = 'id, name, description, teacher_id, status, type, is_live, live_session_started_at, live_meeting_link, created_at';
+            const tempClassColumns = 'id, title, classroom_id, teacher_id, class_date, start_time, end_time, purpose, credit_treatment, lifecycle_status';
+            const holidayColumns = 'id, classroom_id, holiday_date, holiday_type, alternative_date, alternative_start_time, alternative_end_time, reason, status';
 
-            // Stage 1: Fetch teachers, permanent classrooms, and temporary classrooms IN PARALLEL!
+            // Stage 1: Fetch teachers, classrooms, temporary classes, holidays (and for admin, ALL rosters & schedules) in ONE parallel round-trip!
             const teachersReq = fetchAcademyTeachers(supabaseAuth, profile.id);
-            const classroomsQuery = supabaseAuth.from('classrooms').select('*');
+            const classroomsQuery = supabaseAuth.from('classrooms').select(classroomColumns);
             const roomsReq = isAdminUser ? classroomsQuery : classroomsQuery.eq('teacher_id', profile.id);
-            const tempQuery = supabaseAuth.from('temporary_classes').select('*').order('class_date', { ascending: false });
+            const tempQuery = supabaseAuth.from('temporary_classes').select(tempClassColumns).order('class_date', { ascending: false });
             const tempReq = isAdminUser ? tempQuery : tempQuery.eq('teacher_id', profile.id);
+            const holidaysReq = supabaseAuth
+                .from('classroom_holidays')
+                .select(holidayColumns)
+                .eq('status', 'active');
 
-            const [
-                teachersData,
-                { data: roomsData, error: roomsError },
-                { data: tempRoomsData }
-            ] = await Promise.all([
-                teachersReq,
-                roomsReq,
-                tempReq
-            ]);
+            let teachersData: any[] | null = null;
+            let roomsData: any[] | null = null;
+            let roomsError: any = null;
+            let tempRoomsData: any[] | null = null;
+            let holidaysData: any[] | null = null;
+            let allSchedules: any[] | null = null;
+            let permStudentsData: any[] | null = null;
+            let tempStudentsData: any[] | null = null;
+            let tempOverridesData: any[] | null = null;
+
+            if (isAdminUser) {
+                const [
+                    tData,
+                    roomsRes,
+                    tempRes,
+                    holRes,
+                    schedRes,
+                    permRes,
+                    tempStuRes,
+                    tempOvRes
+                ] = await Promise.all([
+                    teachersReq,
+                    roomsReq,
+                    tempReq,
+                    holidaysReq,
+                    supabaseAuth.from('batch_schedules').select('classroom_id, day_of_week, start_time, end_time').order('day_of_week', { ascending: true }).order('start_time', { ascending: true }),
+                    supabaseAuth.from('classroom_students').select('classroom_id, student_id, users!student_id(id, name, profile_pic_url, status)'),
+                    supabaseAuth.from('temporary_class_students').select('temporary_class_id, student_id, users!student_id(id, name, profile_pic_url, status)'),
+                    supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, users!student_id(id, name, profile_pic_url, status)')
+                ]);
+                teachersData = tData;
+                roomsData = roomsRes.data;
+                roomsError = roomsRes.error;
+                tempRoomsData = tempRes.data;
+                holidaysData = holRes.data;
+                allSchedules = schedRes.data;
+                permStudentsData = permRes.data;
+                tempStudentsData = tempStuRes.data;
+                tempOverridesData = tempOvRes.data;
+            } else {
+                const [
+                    tData,
+                    roomsRes,
+                    tempRes,
+                    holRes
+                ] = await Promise.all([
+                    teachersReq,
+                    roomsReq,
+                    tempReq,
+                    holidaysReq
+                ]);
+                teachersData = tData;
+                roomsData = roomsRes.data;
+                roomsError = roomsRes.error;
+                tempRoomsData = tempRes.data;
+                holidaysData = holRes.data;
+            }
 
             const teacherMap: Record<string, string> = {};
             if (teachersData) {
@@ -801,73 +856,83 @@ export default function ClassroomsPage() {
                 });
             }
 
-            const missingRoomTeacherIds = (roomsData || []).map((r: any) => r.teacher_id).filter((id: any) => id && !teacherMap[id]);
-            if (missingRoomTeacherIds.length > 0) {
-                const { data: missingUsers } = await supabaseAuth
-                    .from('users')
-                    .select('id, name, email')
-                    .in('id', missingRoomTeacherIds);
-                (missingUsers || []).forEach((u: any) => {
-                    teacherMap[u.id] = u.name?.trim() || u.email?.split('@')[0]?.trim() || 'Instructor';
-                });
-            }
-
             if (roomsError) throw roomsError;
+
+            const missingRoomTeacherIds = Array.from(new Set(
+                (roomsData || []).map((r: any) => r.teacher_id).filter((id: any) => id && !teacherMap[id])
+            ));
 
             // Ensure shadow rooms for temporary classes are fetched even if assigned teacher differs
             const missingShadowIds = (tempRoomsData || [])
                 .map((r: any) => r.classroom_id)
                 .filter((cid: string) => cid && !(roomsData || []).some((rd: any) => rd.id === cid));
 
-            if (missingShadowIds.length > 0) {
-                const { data: missingShadows } = await supabaseAuth
-                    .from('classrooms')
-                    .select('*')
-                    .in('id', missingShadowIds);
-                if (missingShadows && missingShadows.length > 0 && roomsData) {
-                    roomsData.push(...missingShadows);
+            if (isAdminUser) {
+                // Only fetch any missing teacher names or missing shadow rooms in parallel if needed
+                if (missingRoomTeacherIds.length > 0 || missingShadowIds.length > 0) {
+                    const [missingUsersRes, missingShadowsRes] = await Promise.all([
+                        missingRoomTeacherIds.length > 0
+                            ? supabaseAuth.from('users').select('id, name, email').in('id', missingRoomTeacherIds)
+                            : Promise.resolve({ data: null }),
+                        missingShadowIds.length > 0
+                            ? supabaseAuth.from('classrooms').select(classroomColumns).in('id', missingShadowIds)
+                            : Promise.resolve({ data: null })
+                    ]);
+                    (missingUsersRes.data || []).forEach((u: any) => {
+                        teacherMap[u.id] = u.name?.trim() || u.email?.split('@')[0]?.trim() || 'Instructor';
+                    });
+                    if (missingShadowsRes.data && missingShadowsRes.data.length > 0 && roomsData) {
+                        roomsData.push(...missingShadowsRes.data);
+                    }
                 }
+            } else {
+                // Non-admin: fetch missing shadows (if any) first, then Stage 2 + missing teachers in parallel
+                if (missingShadowIds.length > 0) {
+                    const { data: missingShadows } = await supabaseAuth
+                        .from('classrooms')
+                        .select(classroomColumns)
+                        .in('id', missingShadowIds);
+                    if (missingShadows && missingShadows.length > 0 && roomsData) {
+                        roomsData.push(...missingShadows);
+                    }
+                }
+
+                const roomIds = (roomsData || []).map(r => r.id);
+                const tempRoomIds = (tempRoomsData || []).map(r => r.classroom_id || r.id).filter(Boolean);
+                const tempClassIds = (tempRoomsData || []).map(r => r.id);
+
+                const [
+                    schedRes,
+                    permRes,
+                    tempStuRes,
+                    tempOvRes,
+                    missingUsersRes
+                ] = await Promise.all([
+                    roomIds.length > 0
+                        ? supabaseAuth.from('batch_schedules').select('classroom_id, day_of_week, start_time, end_time').in('classroom_id', roomIds).order('day_of_week', { ascending: true }).order('start_time', { ascending: true })
+                        : Promise.resolve({ data: [] }),
+                    roomIds.length > 0
+                        ? supabaseAuth.from('classroom_students').select('classroom_id, student_id, users!student_id(id, name, profile_pic_url, status)').in('classroom_id', roomIds)
+                        : Promise.resolve({ data: [] }),
+                    tempClassIds.length > 0
+                        ? supabaseAuth.from('temporary_class_students').select('temporary_class_id, student_id, users!student_id(id, name, profile_pic_url, status)').in('temporary_class_id', tempClassIds)
+                        : Promise.resolve({ data: [] }),
+                    tempRoomIds.length > 0
+                        ? supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, users!student_id(id, name, profile_pic_url, status)').in('target_classroom_id', tempRoomIds)
+                        : Promise.resolve({ data: [] }),
+                    missingRoomTeacherIds.length > 0
+                        ? supabaseAuth.from('users').select('id, name, email').in('id', missingRoomTeacherIds)
+                        : Promise.resolve({ data: null })
+                ]);
+
+                allSchedules = schedRes.data;
+                permStudentsData = permRes.data;
+                tempStudentsData = tempStuRes.data;
+                tempOverridesData = tempOvRes.data;
+                (missingUsersRes.data || []).forEach((u: any) => {
+                    teacherMap[u.id] = u.name?.trim() || u.email?.split('@')[0]?.trim() || 'Instructor';
+                });
             }
-
-            // Stage 2: Fetch schedules, student rosters, and overrides IN PARALLEL!
-            const roomIds = (roomsData || []).map(r => r.id);
-            const tempRoomIds = (tempRoomsData || []).map(r => r.classroom_id || r.id).filter(Boolean);
-            const tempClassIds = (tempRoomsData || []).map(r => r.id);
-
-            const schedulesReq = roomIds.length > 0
-                ? supabaseAuth.from('batch_schedules').select('classroom_id, day_of_week, start_time, end_time').in('classroom_id', roomIds).order('day_of_week', { ascending: true }).order('start_time', { ascending: true })
-                : Promise.resolve({ data: [] });
-
-            const permStudentsReq = roomIds.length > 0
-                ? supabaseAuth.from('classroom_students').select('classroom_id, student_id, users!student_id(id, name, profile_pic_url, status)').in('classroom_id', roomIds)
-                : Promise.resolve({ data: [] });
-
-            const tempStudentsReq = tempClassIds.length > 0
-                ? supabaseAuth.from('temporary_class_students').select('temporary_class_id, student_id, users!student_id(id, name, profile_pic_url, status)').in('temporary_class_id', tempClassIds)
-                : Promise.resolve({ data: [] });
-
-            const tempOverridesReq = tempRoomIds.length > 0
-                ? supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, users!student_id(id, name, profile_pic_url, status)').in('target_classroom_id', tempRoomIds)
-                : Promise.resolve({ data: [] });
-
-            const holidaysReq = supabaseAuth
-                .from('classroom_holidays')
-                .select('*')
-                .eq('status', 'active');
-
-            const [
-                { data: allSchedules },
-                { data: permStudentsData },
-                { data: tempStudentsData },
-                { data: tempOverridesData },
-                { data: holidaysData }
-            ] = await Promise.all([
-                schedulesReq,
-                permStudentsReq,
-                tempStudentsReq,
-                tempOverridesReq,
-                holidaysReq
-            ]);
 
             setRawSchedules(allSchedules || []);
             setClassroomHolidays(holidaysData || []);
@@ -1018,12 +1083,12 @@ export default function ClassroomsPage() {
         if (classrooms.length === 0 && tempClassrooms.length === 0) return;
         const timer = setTimeout(() => {
             try {
-                const cacheData = { classrooms, tempClassrooms, rawSchedules, teacherProfile };
+                const cacheData = { classrooms, tempClassrooms, rawSchedules, classroomHolidays, teacherProfile };
                 localStorage.setItem('kfa_classrooms_cache', JSON.stringify(cacheData));
             } catch (e) { console.error('Classrooms cache save error:', e); }
         }, 300);
         return () => clearTimeout(timer);
-    }, [classrooms, tempClassrooms, rawSchedules, teacherProfile]);
+    }, [classrooms, tempClassrooms, rawSchedules, classroomHolidays, teacherProfile]);
 
     useEffect(() => {
         let hasCachedData = false;
@@ -1038,6 +1103,7 @@ export default function ClassroomsPage() {
                     );
                 }
                 if (data.rawSchedules) setRawSchedules(data.rawSchedules);
+                if (Array.isArray(data.classroomHolidays)) setClassroomHolidays(data.classroomHolidays);
                 if (data.teacherProfile) setTeacherProfile(data.teacherProfile);
                 setLoading(false);
                 hasCachedData = true;

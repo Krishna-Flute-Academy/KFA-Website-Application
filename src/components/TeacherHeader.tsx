@@ -19,6 +19,10 @@ interface TeacherHeaderProps {
     children?: React.ReactNode;
 }
 
+// Module-level cache for header notifications across page navigations (avoids re-querying on every route switch)
+let cachedHeaderNotifications: { userId: string; timestamp: number; data: any[] } | null = null;
+const HEADER_NOTIF_CACHE_MS = 30 * 1000; // 30 seconds (realtime channel keeps it updated immediately)
+
 export default function TeacherHeader({ 
     title, 
     searchQuery, 
@@ -32,7 +36,7 @@ export default function TeacherHeader({
     children
 }: TeacherHeaderProps) {
     const router = useRouter();
-    const [notifications, setNotifications] = useState<any[]>([]);
+    const [notifications, setNotifications] = useState<any[]>(() => cachedHeaderNotifications?.data ?? []);
     const [showNotificationsDropdown, setShowNotificationsDropdown] = useState(false);
     const [currentUserId, setCurrentUserId] = useState<string | null>(null);
     const notifDropdownRef = useRef<HTMLDivElement>(null);
@@ -40,7 +44,13 @@ export default function TeacherHeader({
     const handleNotificationItemClick = async (notif: any) => {
         setShowNotificationsDropdown(false);
         if (!notif.is_read) {
-            setNotifications(prev => prev.map(n => n.id === notif.id ? { ...n, is_read: true } : n));
+            setNotifications(prev => {
+                const next = prev.map(n => n.id === notif.id ? { ...n, is_read: true } : n);
+                if (cachedHeaderNotifications) {
+                    cachedHeaderNotifications = { ...cachedHeaderNotifications, data: next };
+                }
+                return next;
+            });
             try {
                 await supabaseAuth.from('notifications').update({ is_read: true }).eq('id', notif.id);
             } catch (err) {
@@ -82,12 +92,22 @@ export default function TeacherHeader({
                 const { data: { session } } = await supabaseAuth.auth.getSession();
                 if (!session?.user) return;
                 
-                setCurrentUserId(session.user.id);
+                const uid = session.user.id;
+                setCurrentUserId(uid);
+
+                if (
+                    cachedHeaderNotifications &&
+                    cachedHeaderNotifications.userId === uid &&
+                    (Date.now() - cachedHeaderNotifications.timestamp) < HEADER_NOTIF_CACHE_MS
+                ) {
+                    setNotifications(cachedHeaderNotifications.data);
+                    return;
+                }
 
                 const { data, error } = await supabaseAuth
                     .from('notifications')
-                    .select('*')
-                    .eq('user_id', session.user.id)
+                    .select('id, user_id, title, message, type, is_read, link, metadata, created_at')
+                    .eq('user_id', uid)
                     .order('created_at', { ascending: false })
                     .limit(30);
 
@@ -96,7 +116,9 @@ export default function TeacherHeader({
                     setNotifications([]);
                     return;
                 }
-                setNotifications(data || []);
+                const list = data || [];
+                cachedHeaderNotifications = { userId: uid, timestamp: Date.now(), data: list };
+                setNotifications(list);
             } catch (err: any) {
                 console.warn('Notice loading notifications:', err?.message || err);
                 setNotifications([]);
@@ -124,11 +146,21 @@ export default function TeacherHeader({
                 },
                 (payload) => {
                     if (payload.eventType === 'INSERT') {
-                        setNotifications(prev => [payload.new as any, ...prev]);
+                        setNotifications(prev => {
+                            const next = [payload.new as any, ...prev];
+                            if (cachedHeaderNotifications) {
+                                cachedHeaderNotifications = { ...cachedHeaderNotifications, data: next, timestamp: Date.now() };
+                            }
+                            return next;
+                        });
                     } else if (payload.eventType === 'UPDATE') {
-                        setNotifications(prev =>
-                            prev.map(n => n.id === (payload.new as any).id ? { ...n, ...(payload.new as any) } : n)
-                        );
+                        setNotifications(prev => {
+                            const next = prev.map(n => n.id === (payload.new as any).id ? { ...n, ...(payload.new as any) } : n);
+                            if (cachedHeaderNotifications) {
+                                cachedHeaderNotifications = { ...cachedHeaderNotifications, data: next, timestamp: Date.now() };
+                            }
+                            return next;
+                        });
                     }
                 }
             )
