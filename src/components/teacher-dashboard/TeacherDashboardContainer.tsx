@@ -363,52 +363,247 @@ export default function TeacherDashboardContainer() {
             }
             setTeacherProfile(profile);
 
-            // 2. Single Parallel Promise.all Batch for ALL Admin Dashboard Widgets!
+            // 2. Single Parallel Promise.all Batch for ALL Admin Dashboard Widgets & Students Roster!
+            const isAdminRole = profile.role === 'admin';
             const classBaseQuery = supabaseAuth.from('classrooms').select('id, name, description, teacher_id, type, is_live, live_meeting_link, live_session_started_at');
-            const classReq = profile.role === 'admin' ? classBaseQuery : classBaseQuery.eq('teacher_id', userId);
-
-            const tempBaseQuery = supabaseAuth.from('temporary_classes').select('classroom_id, class_date');
-            const tempReq = profile.role === 'admin' ? tempBaseQuery : tempBaseQuery.eq('teacher_id', userId);
+            const classReq = isAdminRole ? classBaseQuery : classBaseQuery.eq('teacher_id', userId);
 
             const sessionLogsReq = supabaseAuth.from('classroom_session_logs').select('classroom_id, session_date');
 
             const studentsCountBaseReq = supabaseAuth.from('users').select('id', { count: 'exact', head: true }).or('role.eq.student,role.eq.pending,role.eq.mentor').eq('status', 'active');
-            const studentsCountReq = profile.role === 'admin' ? studentsCountBaseReq : studentsCountBaseReq.eq('teacher_id', userId);
+            const studentsCountReq = isAdminRole ? studentsCountBaseReq : studentsCountBaseReq.eq('teacher_id', userId);
 
             const liveClassBaseReq = supabaseAuth.from('classrooms').select('id').eq('is_live', true);
-            const liveClassReq = profile.role === 'admin' ? liveClassBaseReq : liveClassBaseReq.eq('teacher_id', userId);
+            const liveClassReq = isAdminRole ? liveClassBaseReq : liveClassBaseReq.eq('teacher_id', userId);
 
             const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0];
-            const feesReq = profile.role === 'admin'
+            const feesReq = isAdminRole
                 ? supabaseAuth.from('fees_payments').select('amount').eq('status', 'approved').gte('payment_date', startOfMonth)
                 : Promise.resolve({ data: [] });
 
             const teacherUsersReq = fetchAcademyTeachers(supabaseAuth, userId);
 
             const schedulesReq = supabaseAuth.from('batch_schedules').select('id, classroom_id, classrooms(name, description), day_of_week, start_time, end_time');
-            const tempsDetailReq = supabaseAuth.from('temporary_classes').select('id, classroom_id, classrooms(name, description), title, class_date, start_time, end_time, teacher_id');
+            const tempsBaseQuery = supabaseAuth.from('temporary_classes').select('id, classroom_id, classrooms(name, description), title, class_date, start_time, end_time, teacher_id, purpose, lifecycle_status, credit_treatment');
+            const tempsDetailReq = isAdminRole ? tempsBaseQuery : tempsBaseQuery.eq('teacher_id', userId);
+
+            // Rolling 7-day window (today..today+6) so every day-of-week tab reflects its current/upcoming date's excused students & holidays
+            const todayObj = new Date();
+            const weekStartStr = getLocalDateString(todayObj);
+            const weekEndObj = new Date(todayObj);
+            weekEndObj.setDate(todayObj.getDate() + 6);
+            const weekEndStr = getLocalDateString(weekEndObj);
+
+            const weekApprovedLeavesReq = supabaseAuth
+                .from('leave_requests')
+                .select('student_id, classroom_id, class_date')
+                .eq('status', 'approved')
+                .gte('class_date', weekStartStr)
+                .lte('class_date', weekEndStr);
+
+            const weekExcusedAttReq = supabaseAuth
+                .from('attendance')
+                .select('student_id, classroom_id, date')
+                .eq('status', 'excused')
+                .gte('date', weekStartStr)
+                .lte('date', weekEndStr);
+
+            const weekHolidaysReq = supabaseAuth
+                .from('classroom_holidays')
+                .select('id, classroom_id, holiday_date, holiday_type, alternative_date, alternative_start_time, alternative_end_time, reason, status')
+                .eq('status', 'active')
+                .or(`and(holiday_date.gte.${weekStartStr},holiday_date.lte.${weekEndStr}),and(alternative_date.gte.${weekStartStr},alternative_date.lte.${weekEndStr})`);
+
+            // For admin, fetch full classroom roster & overrides in Batch 1 (eliminates 10 sequential round-trips before Students Roster renders!)
+            const adminClassStudsReq = isAdminRole
+                ? supabaseAuth.from('classroom_students').select('classroom_id, student_id, users!student_id(name, status)')
+                : Promise.resolve({ data: null as any[] | null });
+
+            const adminOverridesReq = isAdminRole
+                ? supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, override_date, missed_session_date, booking_status, users!student_id(name, status)')
+                : Promise.resolve({ data: null as any[] | null });
 
             const [
                 { data: dbClassrooms },
-                { data: tempRoomsData },
                 { data: sessionLogs },
                 { count: studentsCountRes },
                 { data: liveRooms },
                 { data: collections },
                 teacherUsers,
                 { data: schedules },
-                { data: temps }
+                { data: temps },
+                { data: weekLeavesData },
+                { data: weekExcusedAttData },
+                { data: weekHolidaysData },
+                { data: adminClassStudsData },
+                { data: adminOverridesData }
             ] = await Promise.all([
                 classReq,
-                tempReq,
                 sessionLogsReq,
                 studentsCountReq,
                 liveClassReq,
                 feesReq,
                 teacherUsersReq,
                 schedulesReq,
-                tempsDetailReq
+                tempsDetailReq,
+                weekApprovedLeavesReq,
+                weekExcusedAttReq,
+                weekHolidaysReq,
+                adminClassStudsReq,
+                adminOverridesReq
             ]);
+            const tempRoomsData = temps || [];
+
+            const classIds = (dbClassrooms || []).map(c => c.id);
+            const classIdSet = new Set(classIds);
+            setClassrooms(dbClassrooms || []);
+
+            // Immediately populate Class Timings Table + Students Roster from Batch 1 (zero waiting for assignments/submissions!)
+            let localSchedules: BatchSchedule[] = [];
+            let localTemps: TemporaryClass[] = [];
+
+            if (classIds.length > 0) {
+                const scopedSchedules = isAdminRole
+                    ? (schedules || [])
+                    : (schedules || []).filter((sch: any) => classIdSet.has(sch.classroom_id));
+                const formattedSchedules: BatchSchedule[] = scopedSchedules.map((sch: any) => ({
+                    id: sch.id,
+                    classroom_id: sch.classroom_id,
+                    classroom_name: sch.classrooms?.name || 'Classroom',
+                    classroom_description: sch.classrooms?.description || '',
+                    day_of_week: sch.day_of_week,
+                    start_time: sch.start_time,
+                    end_time: sch.end_time
+                }));
+                setClassroomSchedules(formattedSchedules);
+                localSchedules = formattedSchedules;
+
+                const scopedTemps = isAdminRole
+                    ? (temps || [])
+                    : (temps || []).filter((t: any) => classIdSet.has(t.classroom_id));
+                const formattedTemps: TemporaryClass[] = scopedTemps.map((t: any) => {
+                    const desc = t.classrooms?.description || '';
+                    const purposeMatch = desc.match(/\[purpose:([a-z_]+)\]/);
+                    const creditMatch = desc.match(/\[credit_treatment:([a-z_]+)\]/);
+                    const resolvedPurpose = t.purpose || (purposeMatch ? purposeMatch[1] : 'makeup');
+                    const resolvedCredit = t.credit_treatment || (creditMatch ? creditMatch[1] : 'makeup');
+                    const resolvedLifecycle = t.lifecycle_status || (t.class_date < new Date().toISOString().split('T')[0] ? 'completed' : 'scheduled');
+
+                    return {
+                        id: t.id,
+                        classroom_id: t.classroom_id,
+                        classroom_name: t.classrooms?.name || t.title || 'Special Session',
+                        classroom_description: desc,
+                        title: t.title || 'Special Session',
+                        class_date: t.class_date,
+                        start_time: t.start_time,
+                        end_time: t.end_time,
+                        purpose: resolvedPurpose,
+                        lifecycle_status: resolvedLifecycle,
+                        credit_treatment: resolvedCredit
+                    };
+                });
+                setTemporaryClasses(formattedTemps);
+                localTemps = formattedTemps;
+                setWeekHolidays(weekHolidaysData || []);
+
+                let classStudsData = adminClassStudsData;
+                let overridesData = adminOverridesData;
+
+                if (!isAdminRole) {
+                    const allPhase2ClassIds = Array.from(new Set([...classIds, ...(localTemps || []).map((t: any) => t.classroom_id).filter(Boolean)]));
+                    const [csRes, ovRes] = allPhase2ClassIds.length > 0
+                        ? await Promise.all([
+                            supabaseAuth.from('classroom_students').select('classroom_id, student_id, users!student_id(name, status)').in('classroom_id', allPhase2ClassIds),
+                            supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, override_date, missed_session_date, booking_status, users!student_id(name, status)').in('target_classroom_id', allPhase2ClassIds)
+                        ])
+                        : [{ data: [] }, { data: [] }];
+                    classStudsData = csRes.data || [];
+                    overridesData = ovRes.data || [];
+                }
+
+                const classStudsMap: Record<string, string[]> = {};
+                const classStudDetailsMap: Record<string, { id: string; name: string }[]> = {};
+                if (classStudsData) {
+                    classStudsData.forEach((row: any) => {
+                        if (!isStudentOperationallyActive(row.users?.status)) return;
+                        const studentName = row.users?.name;
+                        if (studentName) {
+                            if (!classStudsMap[row.classroom_id]) {
+                                classStudsMap[row.classroom_id] = [];
+                                classStudDetailsMap[row.classroom_id] = [];
+                            }
+                            classStudsMap[row.classroom_id].push(studentName);
+                            classStudDetailsMap[row.classroom_id].push({
+                                id: row.student_id,
+                                name: studentName
+                            });
+                        }
+                    });
+                }
+                setClassroomStudents(classStudsMap);
+                setClassroomStudentDetails(classStudDetailsMap);
+
+                const overridesMap: Record<string, { override_date: string, student_name: string, student_id?: string, missed_session_date?: string | null, booking_status?: string | null }[]> = {};
+                const outByDateMap: Record<string, { student_id: string; target_classroom_id: string; override_date: string }[]> = {};
+                if (overridesData) {
+                    overridesData.forEach((row: any) => {
+                        if (!isStudentOperationallyActive(row.users?.status)) return;
+                        const status = (row.booking_status || '').toLowerCase();
+                        if (status === 'cancelled' || status === 'expired') return;
+
+                        const studentName = row.users?.name;
+                        const targetId = row.target_classroom_id;
+                        if (studentName && targetId) {
+                            if (!overridesMap[targetId]) {
+                                overridesMap[targetId] = [];
+                            }
+                            overridesMap[targetId].push({
+                                override_date: row.override_date,
+                                student_name: studentName,
+                                student_id: row.student_id,
+                                missed_session_date: row.missed_session_date || null,
+                                booking_status: row.booking_status || null
+                            });
+                        }
+
+                        if (row.missed_session_date && row.student_id) {
+                            const missedDateClean = String(row.missed_session_date).split('T')[0];
+                            if (!outByDateMap[missedDateClean]) {
+                                outByDateMap[missedDateClean] = [];
+                            }
+                            outByDateMap[missedDateClean].push({
+                                student_id: row.student_id,
+                                target_classroom_id: targetId,
+                                override_date: row.override_date
+                            });
+                        }
+                    });
+                }
+                setTempClassOverrides(overridesMap);
+                setRescheduledOutByDateMap(outByDateMap);
+
+                const excusedMap: Record<string, Set<string>> = {};
+                const addExcused = (dateStr: string | null | undefined, classroomId: string | null | undefined, studentId: string | null | undefined) => {
+                    if (!dateStr || !studentId) return;
+                    const cleanDate = String(dateStr).split('T')[0];
+                    if (!excusedMap[cleanDate]) excusedMap[cleanDate] = new Set();
+                    excusedMap[cleanDate].add(studentId);
+                    if (classroomId) {
+                        const roomKey = `${cleanDate}_${classroomId}`;
+                        if (!excusedMap[roomKey]) excusedMap[roomKey] = new Set();
+                        excusedMap[roomKey].add(studentId);
+                    }
+                };
+                (weekLeavesData || []).forEach((lv: any) => addExcused(lv.class_date, lv.classroom_id, lv.student_id));
+                (weekExcusedAttData || []).forEach((att: any) => addExcused(att.date, att.classroom_id, att.student_id));
+
+                const excusedPlain: Record<string, string[]> = {};
+                Object.keys(excusedMap).forEach(k => {
+                    excusedPlain[k] = Array.from(excusedMap[k]);
+                });
+                setExcusedByDateMap(excusedPlain);
+            }
 
             let resolvedTeachers = (teacherUsers || []).map((t: any) => ({
                 id: t.id,
@@ -442,9 +637,6 @@ export default function TeacherDashboardContainer() {
             if (resolvedTeachers.length > 0) {
                 setTeachers(resolvedTeachers);
             }
-
-            const classIds = (dbClassrooms || []).map(c => c.id);
-            setClassrooms(dbClassrooms || []);
 
             const permanentRooms = (dbClassrooms || []).filter(r => r.type === 'permanent' || !r.type);
             const permanentCount = permanentRooms.length;
@@ -608,211 +800,6 @@ export default function TeacherDashboardContainer() {
                 setRecentSubmissions(formattedAttempts);
             } else {
                 setRecentSubmissions([]);
-            }
-
-            // 4. Calendar data: Recurring Schedules & Temporary Classes
-            let localSchedules: BatchSchedule[] = [];
-            let localTemps: TemporaryClass[] = [];
-
-            if (classIds.length > 0) {
-                const { data: schedules } = await supabaseAuth
-                    .from('batch_schedules')
-                    .select('id, classroom_id, classrooms(name, description), day_of_week, start_time, end_time')
-                    .in('classroom_id', classIds);
-
-                const formattedSchedules: BatchSchedule[] = (schedules || []).map((sch: any) => ({
-                    id: sch.id,
-                    classroom_id: sch.classroom_id,
-                    classroom_name: sch.classrooms?.name || 'Classroom',
-                    classroom_description: sch.classrooms?.description || '',
-                    day_of_week: sch.day_of_week,
-                    start_time: sch.start_time,
-                    end_time: sch.end_time
-                }));
-                setClassroomSchedules(formattedSchedules);
-                localSchedules = formattedSchedules;
-
-                // Fetch temporary classes with graceful metadata fallback
-                let tempsData: any[] = [];
-                const { data: tempsRes, error: tempsErr } = await supabaseAuth
-                    .from('temporary_classes')
-                    .select('id, classroom_id, classrooms(name, description), title, class_date, start_time, end_time, purpose, lifecycle_status, credit_treatment')
-                    .in('classroom_id', classIds);
-
-                if (tempsErr) {
-                    const { data: tempsFallback } = await supabaseAuth
-                        .from('temporary_classes')
-                        .select('id, classroom_id, classrooms(name, description), title, class_date, start_time, end_time')
-                        .in('classroom_id', classIds);
-                    tempsData = tempsFallback || [];
-                } else {
-                    tempsData = tempsRes || [];
-                }
-
-                const formattedTemps: TemporaryClass[] = tempsData.map((t: any) => {
-                    const desc = t.classrooms?.description || '';
-                    const purposeMatch = desc.match(/\[purpose:([a-z_]+)\]/);
-                    const creditMatch = desc.match(/\[credit_treatment:([a-z_]+)\]/);
-                    const resolvedPurpose = t.purpose || (purposeMatch ? purposeMatch[1] : 'makeup');
-                    const resolvedCredit = t.credit_treatment || (creditMatch ? creditMatch[1] : 'makeup');
-                    const resolvedLifecycle = t.lifecycle_status || (t.class_date < new Date().toISOString().split('T')[0] ? 'completed' : 'scheduled');
-
-                    return {
-                        id: t.id,
-                        classroom_id: t.classroom_id,
-                        classroom_name: t.classrooms?.name || t.title || 'Special Session',
-                        classroom_description: desc,
-                        title: t.title || 'Special Session',
-                        class_date: t.class_date,
-                        start_time: t.start_time,
-                        end_time: t.end_time,
-                        purpose: resolvedPurpose,
-                        lifecycle_status: resolvedLifecycle,
-                        credit_treatment: resolvedCredit
-                    };
-                });
-                setTemporaryClasses(formattedTemps);
-                localTemps = formattedTemps;
-
-                // Fetch classroom students for timing roster
-                const allPhase2ClassIds = Array.from(new Set([...classIds, ...(localTemps || []).map((t: any) => t.classroom_id).filter(Boolean)]));
-                
-                const classStudsPromise = (profile.role === 'admin')
-                    ? supabaseAuth.from('classroom_students').select('classroom_id, student_id, users!student_id(name, status)')
-                    : (allPhase2ClassIds.length > 0)
-                        ? supabaseAuth.from('classroom_students').select('classroom_id, student_id, users!student_id(name, status)').in('classroom_id', allPhase2ClassIds)
-                        : Promise.resolve({ data: [] });
-
-                const overridesPromise = (profile.role === 'admin')
-                    ? supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, override_date, missed_session_date, booking_status, users!student_id(name, status)')
-                    : (allPhase2ClassIds.length > 0)
-                        ? supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, override_date, missed_session_date, booking_status, users!student_id(name, status)').in('target_classroom_id', allPhase2ClassIds)
-                        : Promise.resolve({ data: [] });
-
-                // Rolling 7-day window (today..today+6) so every day-of-week tab reflects its current/upcoming date's excused students
-                const todayObj = new Date();
-                const weekStartStr = getLocalDateString(todayObj);
-                const weekEndObj = new Date(todayObj);
-                weekEndObj.setDate(todayObj.getDate() + 6);
-                const weekEndStr = getLocalDateString(weekEndObj);
-
-                const weekApprovedLeavesPromise = supabaseAuth
-                    .from('leave_requests')
-                    .select('student_id, classroom_id, class_date')
-                    .eq('status', 'approved')
-                    .gte('class_date', weekStartStr)
-                    .lte('class_date', weekEndStr);
-
-                const weekExcusedAttPromise = supabaseAuth
-                    .from('attendance')
-                    .select('student_id, classroom_id, date')
-                    .eq('status', 'excused')
-                    .gte('date', weekStartStr)
-                    .lte('date', weekEndStr);
-
-                const weekHolidaysPromise = supabaseAuth
-                    .from('classroom_holidays')
-                    .select('id, classroom_id, holiday_date, holiday_type, alternative_date, alternative_start_time, alternative_end_time, reason, status')
-                    .eq('status', 'active')
-                    .or(`and(holiday_date.gte.${weekStartStr},holiday_date.lte.${weekEndStr}),and(alternative_date.gte.${weekStartStr},alternative_date.lte.${weekEndStr})`);
-
-                const [
-                    { data: classStudsData },
-                    { data: overridesData },
-                    { data: weekLeavesData },
-                    { data: weekExcusedAttData },
-                    { data: weekHolidaysData }
-                ] = await Promise.all([
-                    classStudsPromise,
-                    overridesPromise,
-                    weekApprovedLeavesPromise,
-                    weekExcusedAttPromise,
-                    weekHolidaysPromise
-                ]);
-                setWeekHolidays(weekHolidaysData || []);
-                
-                const classStudsMap: Record<string, string[]> = {};
-                const classStudDetailsMap: Record<string, { id: string; name: string }[]> = {};
-                if (classStudsData) {
-                    classStudsData.forEach((row: any) => {
-                        if (!isStudentOperationallyActive(row.users?.status)) return;
-                        const studentName = row.users?.name;
-                        if (studentName) {
-                            if (!classStudsMap[row.classroom_id]) {
-                                classStudsMap[row.classroom_id] = [];
-                                classStudDetailsMap[row.classroom_id] = [];
-                            }
-                            classStudsMap[row.classroom_id].push(studentName);
-                            classStudDetailsMap[row.classroom_id].push({
-                                id: row.student_id,
-                                name: studentName
-                            });
-                        }
-                    });
-                }
-                setClassroomStudents(classStudsMap);
-                setClassroomStudentDetails(classStudDetailsMap);
-
-                const overridesMap: Record<string, { override_date: string, student_name: string, student_id?: string, missed_session_date?: string | null, booking_status?: string | null }[]> = {};
-                const outByDateMap: Record<string, { student_id: string; target_classroom_id: string; override_date: string }[]> = {};
-                if (overridesData) {
-                    overridesData.forEach((row: any) => {
-                        if (!isStudentOperationallyActive(row.users?.status)) return;
-                        const status = (row.booking_status || '').toLowerCase();
-                        if (status === 'cancelled' || status === 'expired') return;
-
-                        const studentName = row.users?.name;
-                        const targetId = row.target_classroom_id;
-                        if (studentName && targetId) {
-                            if (!overridesMap[targetId]) {
-                                overridesMap[targetId] = [];
-                            }
-                            overridesMap[targetId].push({
-                                override_date: row.override_date,
-                                student_name: studentName,
-                                student_id: row.student_id,
-                                missed_session_date: row.missed_session_date || null,
-                                booking_status: row.booking_status || null
-                            });
-                        }
-
-                        if (row.missed_session_date && row.student_id) {
-                            const missedDateClean = String(row.missed_session_date).split('T')[0];
-                            if (!outByDateMap[missedDateClean]) {
-                                outByDateMap[missedDateClean] = [];
-                            }
-                            outByDateMap[missedDateClean].push({
-                                student_id: row.student_id,
-                                target_classroom_id: targetId,
-                                override_date: row.override_date
-                            });
-                        }
-                    });
-                }
-                setTempClassOverrides(overridesMap);
-                setRescheduledOutByDateMap(outByDateMap);
-
-                // Index excused students by date and by date+classroom_id for O(1) highlight lookup
-                const excusedMap: Record<string, Set<string>> = {};
-                const addExcused = (dateStr: string | null | undefined, classroomId: string | null | undefined, studentId: string | null | undefined) => {
-                    if (!dateStr || !studentId) return;
-                    const cleanDate = String(dateStr).split('T')[0];
-                    if (!excusedMap[cleanDate]) excusedMap[cleanDate] = new Set();
-                    excusedMap[cleanDate].add(studentId);
-                    if (classroomId) {
-                        const roomKey = `${cleanDate}_${classroomId}`;
-                        if (!excusedMap[roomKey]) excusedMap[roomKey] = new Set();
-                        excusedMap[roomKey].add(studentId);
-                    }
-                };
-                (weekLeavesData || []).forEach((lv: any) => addExcused(lv.class_date, lv.classroom_id, lv.student_id));
-                (weekExcusedAttData || []).forEach((att: any) => addExcused(att.date, att.classroom_id, att.student_id));
-
-                const excusedPlain: Record<string, string[]> = {};
-                Object.keys(excusedMap).forEach(k => {
-                    excusedPlain[k] = Array.from(excusedMap[k]);
-                });
-                setExcusedByDateMap(excusedPlain);
             }
 
             // 5. Today's Classes List (Sunday=0, Monday=1, ... in batch_schedules)
