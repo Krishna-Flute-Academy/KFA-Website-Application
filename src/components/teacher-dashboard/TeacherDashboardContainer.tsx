@@ -314,12 +314,14 @@ export default function TeacherDashboardContainer() {
         const cacheTimer = setTimeout(() => {
             try {
                 const cacheData = {
+                    cacheVersion: 2,
                     teacherProfile, stats, feesStats, recentSubmissions,
                     classroomSchedules, temporaryClasses, upcomingClasses,
                     forgottenClasses, classrooms, unassignedStudents,
                     pendingLeaves, pendingPayments, dueStudents,
                     pendingSubmissionsList, teachers, classroomStudents,
-                    tempClassOverrides
+                    classroomStudentDetails, tempClassOverrides,
+                    rescheduledOutByDateMap, excusedByDateMap
                 };
                 const serialized = JSON.stringify(cacheData);
                 localStorage.setItem('kfa_admin_dashboard_cache', serialized);
@@ -327,7 +329,7 @@ export default function TeacherDashboardContainer() {
             } catch (e) { console.error('Cache save error:', e); }
         }, 300);
         return () => clearTimeout(cacheTimer);
-    }, [teacherProfile, stats, feesStats, recentSubmissions, classroomSchedules, temporaryClasses, upcomingClasses, forgottenClasses, classrooms, unassignedStudents, pendingLeaves, pendingPayments, dueStudents, pendingSubmissionsList, teachers, classroomStudents, tempClassOverrides]);
+    }, [teacherProfile, stats, feesStats, recentSubmissions, classroomSchedules, temporaryClasses, upcomingClasses, forgottenClasses, classrooms, unassignedStudents, pendingLeaves, pendingPayments, dueStudents, pendingSubmissionsList, teachers, classroomStudents, classroomStudentDetails, tempClassOverrides, rescheduledOutByDateMap, excusedByDateMap]);
 
     const loadDashboardData = async () => {
         try {
@@ -1197,25 +1199,30 @@ export default function TeacherDashboardContainer() {
                 }
                 if (cached) {
                     const data = JSON.parse(cached);
-                    if (data.teacherProfile) setTeacherProfile(data.teacherProfile);
-                    if (data.stats) setStats(data.stats);
-                    if (data.feesStats) setFeesStats(data.feesStats);
-                    if (data.recentSubmissions) setRecentSubmissions(data.recentSubmissions);
-                    if (data.classroomSchedules) setClassroomSchedules(data.classroomSchedules);
-                    if (data.temporaryClasses) setTemporaryClasses(data.temporaryClasses);
-                    if (data.upcomingClasses) setUpcomingClasses(data.upcomingClasses);
-                    if (data.classrooms) setClassrooms(data.classrooms);
-                    if (data.teachers) setTeachers(data.teachers);
-                    if (data.unassignedStudents) setUnassignedStudents(data.unassignedStudents);
-                    if (data.pendingLeaves) setPendingLeaves(data.pendingLeaves);
-                    if (data.dueStudents) setDueStudents(data.dueStudents);
-                    if (data.pendingSubmissionsList) setPendingSubmissionsList(data.pendingSubmissionsList);
-                    if (data.classroomStudents) setClassroomStudents(data.classroomStudents);
-                    if (data.tempClassOverrides) setTempClassOverrides(data.tempClassOverrides);
-                    setLoading(false);
-                    hasCachedData = true;
-                    if (t0 > 0) {
-                        console.log(`[Admin Dashboard] ⚡ Instant Cache Mount Time: ${(performance.now() - t0).toFixed(2)}ms`);
+                    if (data.cacheVersion === 2) {
+                        if (data.teacherProfile) setTeacherProfile(data.teacherProfile);
+                        if (data.stats) setStats(data.stats);
+                        if (data.feesStats) setFeesStats(data.feesStats);
+                        if (data.recentSubmissions) setRecentSubmissions(data.recentSubmissions);
+                        if (data.classroomSchedules) setClassroomSchedules(data.classroomSchedules);
+                        if (data.temporaryClasses) setTemporaryClasses(data.temporaryClasses);
+                        if (data.upcomingClasses) setUpcomingClasses(data.upcomingClasses);
+                        if (data.classrooms) setClassrooms(data.classrooms);
+                        if (data.teachers) setTeachers(data.teachers);
+                        if (data.unassignedStudents) setUnassignedStudents(data.unassignedStudents);
+                        if (data.pendingLeaves) setPendingLeaves(data.pendingLeaves);
+                        if (data.dueStudents) setDueStudents(data.dueStudents);
+                        if (data.pendingSubmissionsList) setPendingSubmissionsList(data.pendingSubmissionsList);
+                        if (data.classroomStudents) setClassroomStudents(data.classroomStudents);
+                        if (data.classroomStudentDetails) setClassroomStudentDetails(data.classroomStudentDetails);
+                        if (data.tempClassOverrides) setTempClassOverrides(data.tempClassOverrides);
+                        if (data.rescheduledOutByDateMap) setRescheduledOutByDateMap(data.rescheduledOutByDateMap);
+                        if (data.excusedByDateMap) setExcusedByDateMap(data.excusedByDateMap);
+                        setLoading(false);
+                        hasCachedData = true;
+                        if (t0 > 0) {
+                            console.log(`[Admin Dashboard] ⚡ Instant Cache Mount Time: ${(performance.now() - t0).toFixed(2)}ms`);
+                        }
                     }
                 }
             } catch (e) { console.error('Cache load error:', e); }
