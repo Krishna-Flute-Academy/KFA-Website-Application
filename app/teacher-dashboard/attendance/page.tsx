@@ -794,7 +794,7 @@ function AttendancePageContent() {
                     : Promise.resolve({ data: [] });
 
                 const overridesPromise = allBatchIds.length > 0
-                    ? supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, users!student_id(status)').in('target_classroom_id', allBatchIds).eq('override_date', selectedDate)
+                    ? supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, booking_status, users!student_id(status)').in('target_classroom_id', allBatchIds).eq('override_date', selectedDate)
                     : Promise.resolve({ data: [] });
 
                 const attendancePromise = allBatchIds.length > 0
@@ -873,9 +873,13 @@ function AttendancePageContent() {
 
                 const overrideCountMap = new Map<string, number>();
                 (overrideRows || []).forEach((r: any) => {
+                    const bStatus = (r.booking_status || '').toLowerCase();
+                    if (bStatus === 'cancelled' || bStatus === 'expired') return;
+                    const key = `${r.target_classroom_id}_${r.student_id}`;
+                    if (activeRosterStudentsByBatch.has(key)) return; // Never double-count a regular student
                     if (isStudentOperationallyActive(r.users?.status)) {
                         overrideCountMap.set(r.target_classroom_id, (overrideCountMap.get(r.target_classroom_id) || 0) + 1);
-                        activeRosterStudentsByBatch.add(`${r.target_classroom_id}_${r.student_id}`);
+                        activeRosterStudentsByBatch.add(key);
                     }
                 });
 
@@ -1055,12 +1059,21 @@ function AttendancePageContent() {
                     // Fetch temporary session override (makeup) students for this date
                     const { data: overrideStudents } = await supabaseAuth
                         .from('session_student_overrides')
-                        .select('student_id, missed_session_date, reason, users!student_id(name, profile_pic_url, teacher_id, status)')
+                        .select('student_id, missed_session_date, reason, booking_status, users!student_id(name, profile_pic_url, teacher_id, status)')
                         .eq('target_classroom_id', batchId)
                         .eq('override_date', selectedDate);
 
+                    const permIds = new Set(permRoster.map((s: any) => s.id));
+                    const seenTempIds = new Set<string>();
                     const tempRoster = (overrideStudents || [])
-                        .filter((row: any) => isStudentOperationallyActive(row.users?.status))
+                        .filter((row: any) => {
+                            const bStatus = (row.booking_status || '').toLowerCase();
+                            if (bStatus === 'cancelled' || bStatus === 'expired') return false;
+                            if (permIds.has(row.student_id) || seenTempIds.has(row.student_id)) return false;
+                            if (!isStudentOperationallyActive(row.users?.status)) return false;
+                            seenTempIds.add(row.student_id);
+                            return true;
+                        })
                         .map((row: any) => ({
                             id: row.student_id,
                             name: row.users?.name || 'Unknown Student',
@@ -1074,12 +1087,20 @@ function AttendancePageContent() {
                 } else {
                     const { data: tempStudents } = await supabaseAuth
                         .from('session_student_overrides')
-                        .select('student_id, users!student_id(name, profile_pic_url, teacher_id, status)')
+                        .select('student_id, booking_status, users!student_id(name, profile_pic_url, teacher_id, status)')
                         .eq('target_classroom_id', batchId)
                         .eq('override_date', selectedDate);
                     
+                    const seenIds = new Set<string>();
                     batchRoster = (tempStudents || [])
-                        .filter((row: any) => isStudentOperationallyActive(row.users?.status))
+                        .filter((row: any) => {
+                            const bStatus = (row.booking_status || '').toLowerCase();
+                            if (bStatus === 'cancelled' || bStatus === 'expired') return false;
+                            if (seenIds.has(row.student_id)) return false;
+                            if (!isStudentOperationallyActive(row.users?.status)) return false;
+                            seenIds.add(row.student_id);
+                            return true;
+                        })
                         .map((row: any) => ({
                             id: row.student_id,
                             name: row.users?.name || 'Unknown Student',
