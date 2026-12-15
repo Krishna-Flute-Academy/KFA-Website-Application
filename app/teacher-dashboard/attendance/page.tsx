@@ -142,7 +142,7 @@ function AttendancePageContent() {
     
     // UI State
     const [mode, setMode] = useState<'class' | 'individual' | 'missed' | 'leaves'>(() => {
-        if (urlModeParam === 'leaves' || urlModeParam === 'individual' || urlModeParam === 'missed' || urlModeParam === 'class') {
+        if (urlModeParam === 'leaves' || urlModeParam === 'missed' || urlModeParam === 'class') {
             return urlModeParam;
         }
         return 'class';
@@ -158,8 +158,12 @@ function AttendancePageContent() {
     const [allSchedules, setAllSchedules] = useState<BatchSchedule[]>([]);
     const [temporaryClasses, setTemporaryClasses] = useState<TemporaryClass[]>([]);
     
-    // Expanded batch state
-    const [expandedBatchId, setExpandedBatchId] = useState<string | null>(() => urlClassIdParam || null);
+    // Expanded batches state (supports individual expand/collapse AND Expand All / Collapse All)
+    const [expandedBatchIds, setExpandedBatchIds] = useState<string[]>(() => (urlClassIdParam ? [urlClassIdParam] : []));
+    const expandedBatchId = expandedBatchIds[0] || null;
+    const setExpandedBatchId = useCallback((id: string | null) => {
+        setExpandedBatchIds(id ? [id] : []);
+    }, []);
     const [batchStudentsMap, setBatchStudentsMap] = useState<Record<string, Student[]>>({});
     const [batchAttendanceMap, setBatchAttendanceMap] = useState<Record<string, Record<string, 'present' | 'absent' | 'late' | 'excused'>>>({});
     const [batchLoadingMap, setBatchLoadingMap] = useState<Record<string, boolean>>({});
@@ -903,8 +907,10 @@ function AttendancePageContent() {
             setSelectedDate(validUrlDate);
             setViewDate(parseLocalDateParam(validUrlDate));
         }
-        if (urlModeParam === 'leaves' || urlModeParam === 'individual' || urlModeParam === 'missed' || urlModeParam === 'class') {
+        if (urlModeParam === 'leaves' || urlModeParam === 'missed' || urlModeParam === 'class') {
             setMode(urlModeParam);
+        } else if (urlModeParam === 'individual') {
+            setMode('class');
         }
         if (urlClassIdParam) {
             initialClassIdHandled.current = false;
@@ -928,10 +934,10 @@ function AttendancePageContent() {
         setDateStudentsLoading(true);
     }, [selectedDate, validUrlDate, urlClassIdParam]);
 
-    // Accordion Batch expansion fetch
+    // Accordion Batch expansion fetch (supports multi-expand + individual toggle)
     const handleExpandBatch = async (batchId: string, isTemporary: boolean, forceOpen = false) => {
-        if (!forceOpen && expandedBatchId === batchId) {
-            setExpandedBatchId(null);
+        if (!forceOpen && expandedBatchIds.includes(batchId)) {
+            setExpandedBatchIds(prev => prev.filter(id => id !== batchId));
             return;
         }
 
@@ -943,12 +949,12 @@ function AttendancePageContent() {
             if (!isOwnClass) {
                 console.error("Authorization error: batch does not belong to this teacher.");
                 alert("You are not authorized to view this classroom's attendance.");
-                setExpandedBatchId(null);
+                setExpandedBatchIds(prev => prev.filter(id => id !== batchId));
                 return;
             }
         }
 
-        setExpandedBatchId(batchId);
+        setExpandedBatchIds(prev => (prev.includes(batchId) ? prev : [...prev, batchId]));
 
         setBatchLoadingMap(prev => ({ ...prev, [batchId]: true }));
 
@@ -3466,17 +3472,10 @@ function AttendancePageContent() {
                         <div className="bg-white dark:bg-slate-900 p-1 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-wrap sm:flex-nowrap gap-1 shadow-sm w-full lg:w-auto">
                             <button 
                                 onClick={() => setMode('class')}
-                                className={`px-2 py-2 sm:px-6 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex-1 sm:flex-initial text-center ${mode === 'class' ? 'bg-[#ecb613] text-slate-900 shadow-lg shadow-[#ecb613]/10' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
+                                className={`px-2 py-2 sm:px-6 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex-1 sm:flex-initial text-center cursor-pointer ${mode === 'class' ? 'bg-[#ecb613] text-slate-900 shadow-lg shadow-[#ecb613]/10' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
                             >
-                                <span className="hidden sm:inline">Class Accordion Report</span>
-                                <span className="sm:hidden">Class Batches</span>
-                            </button>
-                            <button 
-                                onClick={() => setMode('individual')}
-                                className={`px-2 py-2 sm:px-6 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex-1 sm:flex-initial text-center ${mode === 'individual' ? 'bg-[#ecb613] text-slate-900 shadow-lg shadow-[#ecb613]/10' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
-                            >
-                                <span className="hidden sm:inline">Individual Range Report</span>
-                                <span className="sm:hidden">Individual</span>
+                                <span className="hidden sm:inline">Attendance</span>
+                                <span className="sm:hidden">Attendance</span>
                             </button>
                             <button 
                                 onClick={() => setMode('missed')}
@@ -3796,17 +3795,53 @@ function AttendancePageContent() {
                             {/* ── MODE 1: CLASS MARKING (ACCORDION PATTERN) ────────────────── */}
                             {mode === 'class' && (
                                 <div className="space-y-4">
-                                    <div className="flex items-center justify-between px-1">
+                                    <div className="flex items-center justify-between gap-2 flex-wrap px-1">
                                         <h4 className="admin-section-title">
                                             Scheduled Batches on {formatLocalDateStr(selectedDate, true)}
                                         </h4>
-                                        <span className="admin-meta-text uppercase tracking-widest bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-full shrink-0 ml-2">
-                                            {activeBatchesOnSelectedDate.length} Found
-                                        </span>
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            {activeBatchesOnSelectedDate.length > 0 && (() => {
+                                                const allExpanded = activeBatchesOnSelectedDate.every(b => expandedBatchIds.includes(b.id));
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            if (allExpanded) {
+                                                                setExpandedBatchIds([]);
+                                                            } else {
+                                                                const allIds = activeBatchesOnSelectedDate.map(b => b.id);
+                                                                setExpandedBatchIds(allIds);
+                                                                Promise.all(
+                                                                    activeBatchesOnSelectedDate.map(b =>
+                                                                        handleExpandBatch(b.id, b.type === 'temporary', true)
+                                                                    )
+                                                                );
+                                                            }
+                                                        }}
+                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-slate-700 dark:text-slate-200 hover:text-amber-900 dark:hover:text-amber-300 border border-slate-200 dark:border-slate-700 hover:border-amber-300 dark:hover:border-amber-700 transition-all shadow-xs cursor-pointer"
+                                                    >
+                                                        {allExpanded ? (
+                                                            <>
+                                                                <ChevronUp className="w-3.5 h-3.5" />
+                                                                <span>Collapse All</span>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <ChevronDown className="w-3.5 h-3.5" />
+                                                                <span>Expand All</span>
+                                                            </>
+                                                        )}
+                                                    </button>
+                                                );
+                                            })()}
+                                            <span className="admin-meta-text uppercase tracking-widest bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-full shrink-0">
+                                                {activeBatchesOnSelectedDate.length} Found
+                                            </span>
+                                        </div>
                                     </div>
 
                                     {activeBatchesOnSelectedDate.map((batch) => {
-                                        const isExpanded = expandedBatchId === batch.id;
+                                        const isExpanded = expandedBatchIds.includes(batch.id);
                                         const batchRoster = batchStudentsMap[batch.id] || [];
                                         const batchAttendance = batchAttendanceMap[batch.id] || {};
                                         const isBatchLoading = batchLoadingMap[batch.id];
@@ -3817,7 +3852,7 @@ function AttendancePageContent() {
                                                 key={batch.id}
                                                 id={`batch-card-${batch.id}`}
                                                 className={`bg-white dark:bg-slate-900 rounded-2xl border shadow-xs overflow-hidden transition-all duration-300 ${
-                                                    urlClassIdParam === batch.id && expandedBatchId === batch.id
+                                                    urlClassIdParam === batch.id && isExpanded
                                                         ? 'border-amber-400 dark:border-amber-500 ring-2 ring-amber-400/30'
                                                         : 'border-slate-200 dark:border-slate-800'
                                                 }`}

@@ -236,11 +236,26 @@ export function derivePendingAttendanceSessions(params: {
     // Helper to evaluate a holiday with alternative (BR-22) for a room and holiday record
     const evaluateHolidaySession = (room: any, activeHoliday: any, fallbackStart: string, fallbackEnd: string) => {
         const holDateStr = activeHoliday.holiday_date;
-        const altDateStr = activeHoliday.alternative_date;
+        const altDateStr = activeHoliday.alternative_date ? String(activeHoliday.alternative_date).split('T')[0] : null;
         const holType = activeHoliday.holiday_type;
 
         if (holType === 'no_alternative') {
             return;
+        }
+
+        // Never flag future classes as Missed / Pending before they have actually ended:
+        // - If an alternative class date is scheduled, wait until that alternative class has ended.
+        // - If alternative is still pending (unscheduled), wait until the original holiday date has ended.
+        if (altDateStr) {
+            const altEnd = activeHoliday.alternative_end_time || fallbackEnd || '23:59:00';
+            if (!isSessionEnded(altDateStr, altEnd, referenceNow)) {
+                return;
+            }
+        } else {
+            const origEnd = fallbackEnd || '23:59:00';
+            if (!isSessionEnded(holDateStr, origEnd, referenceNow)) {
+                return;
+            }
         }
 
         const expectedStudents: {
