@@ -1599,13 +1599,31 @@ export function evaluateStudentFeeCycle(
 
     // 4. Makeup Reconciliation: Link each excused date to overrides and attendance
     const excusedDates = new Set<string>();
+    const excusedAliasDates = new Set<string>();
     sessions.forEach(s => {
         if (s.status === 'excused' && s.sessionType === 'regular') {
-            excusedDates.add(s.date);
+            const matchingLeaveOnActual = s.actualDate
+                ? approvedLeavesInCycle.some(l => l.class_date === s.actualDate)
+                : false;
+            const matchingOverrideOnActual = s.actualDate
+                ? studentOverrides.some(o => o.missed_session_date === s.actualDate)
+                : false;
+
+            if (s.actualDate && (matchingLeaveOnActual || matchingOverrideOnActual)) {
+                excusedDates.add(s.actualDate);
+                excusedAliasDates.add(s.date);
+            } else {
+                excusedDates.add(s.date);
+                if (s.actualDate) {
+                    excusedAliasDates.add(s.actualDate);
+                }
+            }
         }
     });
     approvedLeavesInCycle.forEach(l => {
-        excusedDates.add(l.class_date);
+        if (!excusedAliasDates.has(l.class_date)) {
+            excusedDates.add(l.class_date);
+        }
     });
 
     let makeupsPending = 0;

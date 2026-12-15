@@ -1516,11 +1516,19 @@ export default function AttendancePage() {
     const handleApproveLeave = async (request: any) => {
         if (!teacherProfile) return;
         try {
-            const { error } = await supabaseAuth.rpc('approve_student_leave', {
+            const { data, error } = await supabaseAuth.rpc('approve_student_leave', {
                 p_leave_id: request.id
             });
 
             if (error) throw error;
+
+            const resolvedDate = data?.class_date ? String(data.class_date).split('T')[0] : null;
+            const originalDate = request?.class_date ? String(request.class_date).split('T')[0] : null;
+            if (resolvedDate && originalDate && resolvedDate !== originalDate) {
+                alert(
+                    `Leave approved and linked to the scheduled alternative class on ${resolvedDate} (since ${originalDate} was declared Class Off). You can now schedule a makeup class for this student.`
+                );
+            }
 
             fetchLeaveRequests();
         } catch (err: any) {

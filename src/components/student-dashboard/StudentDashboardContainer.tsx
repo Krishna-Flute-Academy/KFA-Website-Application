@@ -2443,14 +2443,54 @@ export default function StudentDashboardContainer() {
                 .eq('student_id', profile.id)
                 .eq('override_date', dateStr);
 
+            // 4. Fetch active classroom holidays matching dateStr (either as holiday_date or as scheduled alternative_date)
+            const { data: relevantHolidays } = currentAllIds.length > 0
+                ? await supabaseAuth
+                    .from('classroom_holidays')
+                    .select('id, classroom_id, holiday_date, holiday_type, alternative_date, reason, status')
+                    .in('classroom_id', currentAllIds)
+                    .eq('status', 'active')
+                    .or(`holiday_date.eq.${dateStr},alternative_date.eq.${dateStr}`)
+                : { data: [] };
+
+            const matchingHolidayOff = (relevantHolidays || []).find(
+                (h: any) => String(h.holiday_date || '').split('T')[0] === dateStr
+            );
+            const matchingAltHoliday = (relevantHolidays || []).find(
+                (h: any) =>
+                    String(h.alternative_date || '').split('T')[0] === dateStr &&
+                    ['with_alternative', 'alternative_scheduled'].includes(h.holiday_type)
+            );
+
+            if (matchingHolidayOff) {
+                const altDateClean = matchingHolidayOff.alternative_date
+                    ? String(matchingHolidayOff.alternative_date).split('T')[0]
+                    : null;
+                if (
+                    altDateClean &&
+                    ['with_alternative', 'alternative_scheduled'].includes(matchingHolidayOff.holiday_type)
+                ) {
+                    setExcuseDate(altDateClean);
+                    setExcuseError(
+                        `${dateStr} is declared as a Class Off (holiday). Your replacement class is scheduled on ${altDateClean}. We have selected ${altDateClean} for you — please submit again to request leave for the alternative class.`
+                    );
+                } else {
+                    setExcuseError(
+                        `${dateStr} is declared as a Class Off (holiday) for this classroom. No leave request is needed.`
+                    );
+                }
+                setIsSubmittingExcuse(false);
+                return;
+            }
+
             const matchingPermSched = (permSchedules || [])[0];
             const matchingTempClass = (studentTempClasses || [])[0];
             const matchingOverride = (sessionOverrides || [])[0];
 
-            const hasClassOnDate = Boolean(matchingPermSched || matchingTempClass || matchingOverride);
+            const hasClassOnDate = Boolean(matchingPermSched || matchingTempClass || matchingOverride || matchingAltHoliday);
 
             if (!hasClassOnDate) {
-                setExcuseError(`Leave can only be requested for dates on which you have a scheduled class (Permanent or Temporary). You have no class scheduled on ${dateStr}.`);
+                setExcuseError(`Leave can only be requested for dates on which you have a scheduled class (Permanent, Alternative, or Temporary). You have no class scheduled on ${dateStr}.`);
                 setIsSubmittingExcuse(false);
                 return;
             }
@@ -2462,17 +2502,20 @@ export default function StudentDashboardContainer() {
                 setIsSubmittingExcuse(false);
                 return;
             }
-        } catch (err) {
-            console.error('Error validating class schedule timing:', err);
-        }
 
-        try {
+            const resolvedClassroomId =
+                matchingAltHoliday?.classroom_id ||
+                matchingPermSched?.classroom_id ||
+                matchingTempClass?.classroom_id ||
+                matchingOverride?.target_classroom_id ||
+                classroom.id;
+
             // Insert leave request
             const { error: leaveError } = await supabaseAuth
                 .from('leave_requests')
                 .insert({
                     student_id: profile.id,
-                    classroom_id: classroom.id,
+                    classroom_id: resolvedClassroomId,
                     class_date: dateStr,
                     reason: excuseReason.trim() || null,
                     status: 'pending'
