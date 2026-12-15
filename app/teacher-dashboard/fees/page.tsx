@@ -290,10 +290,10 @@ export default function FeesManagementDashboard() {
 
         // Instant SWR cache hydration so Fees page renders in 0ms on revisit while fresh data loads in background
         try {
-            const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem('kfa_fees_dashboard_cache_v1') : null;
+            const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem('kfa_fees_dashboard_cache_v2') : null;
             if (cachedRaw) {
                 const cached = JSON.parse(cachedRaw);
-                if (cached?.cacheVersion === 1 && Array.isArray(cached.students) && Array.isArray(cached.payments)) {
+                if (cached?.cacheVersion === 2 && Array.isArray(cached.students) && Array.isArray(cached.payments)) {
                     if (cached.teacherProfile) setTeacherProfile(cached.teacherProfile);
                     setStudents(cached.students);
                     setPayments(cached.payments);
@@ -415,23 +415,45 @@ export default function FeesManagementDashboard() {
                 .eq('status', 'active')
                 .order('name', { ascending: true });
 
-            // Fetch ALL 7 independent datasets in ONE single parallel round-trip (eliminates 2nd sequential waterfall)
+            // Paginated fetcher to prevent Supabase PostgREST's 1,000-row default cap from silently truncating attendance/payments!
+            const fetchAllRows = async <T = any>(
+                buildQuery: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>
+            ): Promise<{ data: T[]; error: any }> => {
+                const PAGE_SIZE = 1000;
+                const all: T[] = [];
+                let from = 0;
+                while (true) {
+                    const { data, error } = await buildQuery(from, from + PAGE_SIZE - 1);
+                    if (error) return { data: all, error };
+                    const rows = data || [];
+                    all.push(...rows);
+                    if (rows.length < PAGE_SIZE) break;
+                    from += PAGE_SIZE;
+                }
+                return { data: all, error: null };
+            };
+
+            // Fetch ALL 7 independent datasets in ONE single parallel round-trip (with automatic pagination past 1,000 rows)
             const [studentsRes, paymentsRes, schedRes, holidaysRes, attRes, ovRes, lvsRes] = await Promise.all([
                 studentsQuery,
-                supabaseAuth
-                    .from('fees_payments')
-                    .select(`
-                        id,
-                        student_id,
-                        amount,
-                        payment_date,
-                        payment_method,
-                        classes_added,
-                        notes,
-                        status,
-                        created_at
-                    `)
-                    .order('payment_date', { ascending: false }),
+                fetchAllRows((from, to) =>
+                    supabaseAuth
+                        .from('fees_payments')
+                        .select(`
+                            id,
+                            student_id,
+                            amount,
+                            payment_date,
+                            payment_method,
+                            classes_added,
+                            notes,
+                            status,
+                            created_at
+                        `)
+                        .order('payment_date', { ascending: false })
+                        .order('id', { ascending: true })
+                        .range(from, to)
+                ),
                 supabaseAuth
                     .from('batch_schedules')
                     .select('id, classroom_id, day_of_week, start_time, end_time'),
@@ -439,16 +461,28 @@ export default function FeesManagementDashboard() {
                     .from('classroom_holidays')
                     .select('id, classroom_id, holiday_date, holiday_type, alternative_date, reason, status')
                     .eq('status', 'active'),
-                supabaseAuth
-                    .from('attendance')
-                    .select('id, student_id, classroom_id, date, status, on_behalf_of_date'),
-                supabaseAuth
-                    .from('session_student_overrides')
-                    .select('id, student_id, target_classroom_id, override_date, reason'),
-                supabaseAuth
-                    .from('leave_requests')
-                    .select('id, student_id, classroom_id, class_date, status')
-                    .eq('status', 'approved')
+                fetchAllRows((from, to) =>
+                    supabaseAuth
+                        .from('attendance')
+                        .select('id, student_id, classroom_id, date, status, on_behalf_of_date')
+                        .order('id', { ascending: true })
+                        .range(from, to)
+                ),
+                fetchAllRows((from, to) =>
+                    supabaseAuth
+                        .from('session_student_overrides')
+                        .select('id, student_id, target_classroom_id, override_date, reason')
+                        .order('id', { ascending: true })
+                        .range(from, to)
+                ),
+                fetchAllRows((from, to) =>
+                    supabaseAuth
+                        .from('leave_requests')
+                        .select('id, student_id, classroom_id, class_date, status')
+                        .eq('status', 'approved')
+                        .order('id', { ascending: true })
+                        .range(from, to)
+                )
             ]);
 
             if (studentsRes.data) {
@@ -588,8 +622,8 @@ export default function FeesManagementDashboard() {
                 // Persist SWR cache for 0ms mount on subsequent visits
                 try {
                     if (typeof window !== 'undefined') {
-                        localStorage.setItem('kfa_fees_dashboard_cache_v1', JSON.stringify({
-                            cacheVersion: 1,
+                        localStorage.setItem('kfa_fees_dashboard_cache_v2', JSON.stringify({
+                            cacheVersion: 2,
                             teacherProfile: teacherProfileRef.current,
                             students: formatted,
                             payments: paymentsList,
@@ -633,6 +667,7 @@ export default function FeesManagementDashboard() {
         try {
             if (typeof window !== 'undefined') {
                 localStorage.removeItem('kfa_fees_dashboard_cache_v1');
+                localStorage.removeItem('kfa_fees_dashboard_cache_v2');
             }
         } catch {}
         await supabaseAuth.auth.signOut();

@@ -1111,7 +1111,7 @@ export default function ClassTimingsTableWidget({
                     defaultIsOnline={Boolean(startModalRow.isOnline)}
                     sessionDate={todayDateStr}
                     initialStudents={(startModalRow.students || [])
-                        .filter((s: StudentChipItem) => Boolean(s.id) && !getStudentOutgoingReschedule(s, startModalRow))
+                        .filter((s: StudentChipItem) => Boolean(s.id) && !getStudentOutgoingReschedule(s, startModalRow) && !isStudentExcusedOnRow(s, startModalRow))
                         .map((s: StudentChipItem) => ({
                             id: s.id!,
                             name: s.name,
@@ -1119,8 +1119,11 @@ export default function ClassTimingsTableWidget({
                             missedSessionDate: s.missedSessionDate || null
                         }))}
                     rescheduledOutNames={(startModalRow.students || [])
-                        .filter((s: StudentChipItem) => Boolean(s.id) && Boolean(getStudentOutgoingReschedule(s, startModalRow)))
-                        .map((s: StudentChipItem) => s.name)}
+                        .filter((s: StudentChipItem) => Boolean(s.id) && (Boolean(getStudentOutgoingReschedule(s, startModalRow)) || isStudentExcusedOnRow(s, startModalRow)))
+                        .map((s: StudentChipItem) => {
+                            if (isStudentExcusedOnRow(s, startModalRow)) return `${s.name} (Excused)`;
+                            return `${s.name} (Rescheduled)`;
+                        })}
                     teacherId={currentTeacherId}
                     onStarted={(meetingLink, startedAtIso) => {
                         const cid = startModalRow.classroom_id;

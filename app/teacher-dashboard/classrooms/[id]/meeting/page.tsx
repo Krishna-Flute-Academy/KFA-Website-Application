@@ -41,6 +41,8 @@ export default function MeetingPage() {
     const [teacherProfile, setTeacherProfile] = useState<{ id: string; name: string; email: string } | null>(null);
     const [classroomName, setClassroomName] = useState('');
     const [students, setStudents] = useState<SessionStudent[]>([]);
+    const [excludedStudents, setExcludedStudents] = useState<{ id: string; name: string; reason: 'excused' | 'rescheduled' }[]>([]);
+    const fullRosterRef = useRef<any[]>([]);
     const [coveredMap, setCoveredMap] = useState<Record<string, CoveredAttendanceRecord>>({});
 
     // Step flow
@@ -83,12 +85,12 @@ export default function MeetingPage() {
                         setSessionType(meta.deliveryFormat);
                     }
 
-                    // Fetch roster, overrides, pre-existing attendance, and covered alternative attendance concurrently
-                    const [rosterRes, overrideRes, attendanceRes, coveredRes] = await Promise.all([
+                    // Fetch roster, overrides, pre-existing attendance, covered alternative attendance, approved leaves, and outgoing reschedules concurrently
+                    const [rosterRes, overrideRes, attendanceRes, coveredRes, leavesRes, outgoingRes] = await Promise.all([
                         classroom.type === 'temporary'
                             ? supabaseAuth
                                 .from('session_student_overrides')
-                                .select('student_id, users!student_id(name, profile_pic_url, status)')
+                                .select('student_id, booking_status, users!student_id(name, profile_pic_url, status)')
                                 .eq('target_classroom_id', classroomId)
                             : supabaseAuth
                                 .from('classroom_students')
@@ -97,7 +99,7 @@ export default function MeetingPage() {
                         classroom.type !== 'temporary'
                             ? supabaseAuth
                                 .from('session_student_overrides')
-                                .select('student_id, users!student_id(name, profile_pic_url, status)')
+                                .select('student_id, booking_status, users!student_id(name, profile_pic_url, status)')
                                 .eq('target_classroom_id', classroomId)
                                 .eq('override_date', sessionDate)
                             : Promise.resolve({ data: [] }),
@@ -111,20 +113,34 @@ export default function MeetingPage() {
                             .select('id, student_id, classroom_id, date, status, on_behalf_of_date')
                             .eq('on_behalf_of_date', sessionDate)
                             .neq('date', sessionDate)
-                            .in('status', ['present', 'late', 'absent', 'excused'])
+                            .in('status', ['present', 'late', 'absent', 'excused']),
+                        supabaseAuth
+                            .from('leave_requests')
+                            .select('student_id')
+                            .eq('class_date', sessionDate)
+                            .eq('status', 'approved'),
+                        supabaseAuth
+                            .from('session_student_overrides')
+                            .select('student_id, booking_status')
+                            .eq('missed_session_date', sessionDate)
                     ]);
 
                     const isLearningCircle = classroom.type === 'learning_circle';
+                    const isActiveBooking = (row: any) => {
+                        const st = (row?.booking_status || '').toLowerCase();
+                        return st !== 'cancelled' && st !== 'expired';
+                    };
                     if (classroom.type === 'temporary') {
-                        const raw = rosterRes.data || [];
+                        const raw = (rosterRes.data || []).filter(isActiveBooking);
                         roster = isLearningCircle ? raw : raw.filter((r: any) => isStudentOperationallyActive(r.users?.status));
                     } else {
                         const rawPerm = rosterRes.data || [];
                         const permList = isLearningCircle ? rawPerm : rawPerm.filter((r: any) => isStudentOperationallyActive(r.users?.status));
-                        const rawOverrides = overrideRes.data || [];
+                        const rawOverrides = (overrideRes.data || []).filter(isActiveBooking);
                         const filteredOverrides = isLearningCircle ? rawOverrides : rawOverrides.filter((r: any) => isStudentOperationallyActive(r.users?.status));
                         const overrideList = filteredOverrides.map((row: any) => ({
                             ...row,
+                            isIncomingMakeup: true,
                             users: {
                                 ...row.users,
                                 name: `${row.users?.name || 'Unknown'} (Makeup)`
@@ -132,6 +148,7 @@ export default function MeetingPage() {
                         }));
                         roster = [...permList, ...overrideList];
                     }
+                    fullRosterRef.current = roster;
 
                     // Auto-restore step 3 if this classroom is already live in the database
                     if (classroom.is_live && classroom.live_session_started_at) {
@@ -168,19 +185,53 @@ export default function MeetingPage() {
 
                     const recordsMap: Record<string, AttendanceStatus> = {};
                     (attendanceRes.data || []).forEach((row: any) => {
-                        recordsMap[row.student_id] = row.status;
+                        recordsMap[row.student_id] = (row.status || '').toLowerCase() as AttendanceStatus;
                     });
 
-                    const formatted: SessionStudent[] = (roster || []).map((r: any) => ({
-                        id: r.student_id,
-                        name: r.users?.name || 'Unknown',
-                        profile_pic_url: r.users?.profile_pic_url || null,
-                        attendance: loadedCoveredMap[r.student_id]
-                            ? (loadedCoveredMap[r.student_id].status as AttendanceStatus)
-                            : (recordsMap[r.student_id] || null),
-                    }));
+                    const approvedLeaveSet = new Set<string>(
+                        (leavesRes.data || []).map((l: any) => l.student_id).filter(Boolean)
+                    );
+                    const rescheduledOutSet = new Set<string>(
+                        (outgoingRes.data || [])
+                            .filter((o: any) => {
+                                const st = (o.booking_status || '').toLowerCase();
+                                return st !== 'cancelled' && st !== 'expired';
+                            })
+                            .map((o: any) => o.student_id)
+                            .filter(Boolean)
+                    );
 
-                    setStudents(formatted);
+                    const activeFormatted: SessionStudent[] = [];
+                    const skippedList: { id: string; name: string; reason: 'excused' | 'rescheduled' }[] = [];
+
+                    (roster || []).forEach((r: any) => {
+                        const sid = r.student_id;
+                        const sName = r.users?.name || 'Unknown';
+                        const isIncomingMakeup = Boolean(r.isIncomingMakeup);
+                        const isAlreadyExcused = !isIncomingMakeup && (recordsMap[sid] === 'excused' || approvedLeaveSet.has(sid));
+                        const isRescheduledOut = !isIncomingMakeup && rescheduledOutSet.has(sid);
+
+                        if (isAlreadyExcused) {
+                            skippedList.push({ id: sid, name: sName, reason: 'excused' });
+                            return;
+                        }
+                        if (isRescheduledOut) {
+                            skippedList.push({ id: sid, name: sName, reason: 'rescheduled' });
+                            return;
+                        }
+
+                        activeFormatted.push({
+                            id: sid,
+                            name: sName,
+                            profile_pic_url: r.users?.profile_pic_url || null,
+                            attendance: loadedCoveredMap[sid]
+                                ? (loadedCoveredMap[sid].status as AttendanceStatus)
+                                : (recordsMap[sid] || null),
+                        });
+                    });
+
+                    setExcludedStudents(skippedList);
+                    setStudents(activeFormatted);
                 }
 
                 if (process.env.NODE_ENV !== 'production') {
@@ -255,9 +306,9 @@ export default function MeetingPage() {
         }
 
         const updateAttendanceForDate = async () => {
-            if (!classroomId || students.length === 0) return;
+            if (!classroomId || fullRosterRef.current.length === 0) return;
             try {
-                const [attRes, coveredRes] = await Promise.all([
+                const [attRes, coveredRes, leavesRes, outgoingRes] = await Promise.all([
                     supabaseAuth
                         .from('attendance')
                         .select('student_id, status')
@@ -268,7 +319,16 @@ export default function MeetingPage() {
                         .select('id, student_id, classroom_id, date, status, on_behalf_of_date')
                         .eq('on_behalf_of_date', sessionDate)
                         .neq('date', sessionDate)
-                        .in('status', ['present', 'late', 'absent', 'excused'])
+                        .in('status', ['present', 'late', 'absent', 'excused']),
+                    supabaseAuth
+                        .from('leave_requests')
+                        .select('student_id')
+                        .eq('class_date', sessionDate)
+                        .eq('status', 'approved'),
+                    supabaseAuth
+                        .from('session_student_overrides')
+                        .select('student_id, booking_status')
+                        .eq('missed_session_date', sessionDate)
                 ]);
 
                 if (attRes.error) throw attRes.error;
@@ -278,15 +338,53 @@ export default function MeetingPage() {
 
                 const recordsMap: Record<string, AttendanceStatus> = {};
                 (attRes.data || []).forEach((row: any) => {
-                    recordsMap[row.student_id] = row.status;
+                    recordsMap[row.student_id] = (row.status || '').toLowerCase() as AttendanceStatus;
                 });
 
-                setStudents(prev => prev.map(s => ({
-                    ...s,
-                    attendance: dateCoveredMap[s.id]
-                        ? (dateCoveredMap[s.id].status as AttendanceStatus)
-                        : (recordsMap[s.id] || null)
-                })));
+                const approvedLeaveSet = new Set<string>(
+                    (leavesRes.data || []).map((l: any) => l.student_id).filter(Boolean)
+                );
+                const rescheduledOutSet = new Set<string>(
+                    (outgoingRes.data || [])
+                        .filter((o: any) => {
+                            const st = (o.booking_status || '').toLowerCase();
+                            return st !== 'cancelled' && st !== 'expired';
+                        })
+                        .map((o: any) => o.student_id)
+                        .filter(Boolean)
+                );
+
+                const activeFormatted: SessionStudent[] = [];
+                const skippedList: { id: string; name: string; reason: 'excused' | 'rescheduled' }[] = [];
+
+                fullRosterRef.current.forEach((r: any) => {
+                    const sid = r.student_id;
+                    const sName = r.users?.name || 'Unknown';
+                    const isIncomingMakeup = Boolean(r.isIncomingMakeup);
+                    const isAlreadyExcused = !isIncomingMakeup && (recordsMap[sid] === 'excused' || approvedLeaveSet.has(sid));
+                    const isRescheduledOut = !isIncomingMakeup && rescheduledOutSet.has(sid);
+
+                    if (isAlreadyExcused) {
+                        skippedList.push({ id: sid, name: sName, reason: 'excused' });
+                        return;
+                    }
+                    if (isRescheduledOut) {
+                        skippedList.push({ id: sid, name: sName, reason: 'rescheduled' });
+                        return;
+                    }
+
+                    activeFormatted.push({
+                        id: sid,
+                        name: sName,
+                        profile_pic_url: r.users?.profile_pic_url || null,
+                        attendance: dateCoveredMap[sid]
+                            ? (dateCoveredMap[sid].status as AttendanceStatus)
+                            : (recordsMap[sid] || null)
+                    });
+                });
+
+                setExcludedStudents(skippedList);
+                setStudents(activeFormatted);
             } catch (err) {
                 console.error('Error updating attendance for date:', err);
             }
@@ -733,9 +831,22 @@ export default function MeetingPage() {
                                 })}
 
                                 {students.length === 0 && (
-                                    <div className="text-center py-16 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+                                    <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
                                         <Users className="w-10 h-10 text-slate-300 dark:text-slate-700 mx-auto mb-3" />
-                                        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">No students enrolled in this classroom yet.</p>
+                                        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+                                            {excludedStudents.length > 0
+                                                ? 'All students in this class are already excused or rescheduled for this date.'
+                                                : 'No students enrolled in this classroom yet.'}
+                                        </p>
+                                    </div>
+                                )}
+
+                                {excludedStudents.length > 0 && (
+                                    <div className="mt-3 px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+                                        <span className="font-bold text-amber-700 dark:text-amber-400">Already Excused / Rescheduled today</span> (excluded to prevent duplicate marking):{' '}
+                                        <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                            {excludedStudents.map(s => `${s.name} (${s.reason === 'excused' ? 'Excused' : 'Rescheduled'})`).join(', ')}
+                                        </span>
                                     </div>
                                 )}
                             </div>
@@ -744,10 +855,10 @@ export default function MeetingPage() {
                             <div className="sticky bottom-0 pb-2 pt-4 bg-white dark:bg-slate-900">
                                 <button
                                     onClick={saveAttendance}
-                                    disabled={!allMarked || savingAttendance || students.length === 0}
+                                    disabled={!allMarked || savingAttendance || (students.length === 0 && excludedStudents.length === 0)}
                                     className={`w-full py-4 rounded-xl font-bold text-sm flex items-center justify-center gap-3 transition-all shadow-lg ${
-                                        allMarked && students.length > 0
-                                            ? 'bg-[#ecb613] hover:bg-[#ecb613]/90 text-slate-900 shadow-[#ecb613]/25'
+                                        allMarked && (students.length > 0 || excludedStudents.length > 0)
+                                            ? 'bg-[#ecb613] hover:bg-[#ecb613]/90 text-slate-900 shadow-[#ecb613]/25 cursor-pointer'
                                             : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                                     }`}
                                 >

@@ -78,6 +78,7 @@ export default function StartClassModal({
     const [sessionType, setSessionType] = useState<'online' | 'offline'>(defaultIsOnline ? 'online' : 'offline');
     const [meetingLink, setMeetingLink] = useState<string>('');
     const [roster, setRoster] = useState<RosterRow[]>([]);
+    const [excusedExcludedNames, setExcusedExcludedNames] = useState<string[]>([]);
     const [coveredMap, setCoveredMap] = useState<Record<string, CoveredAttendanceRecord>>({});
     const [loadingRoster, setLoadingRoster] = useState(false);
     const [starting, setStarting] = useState(false);
@@ -128,7 +129,6 @@ export default function StartClassModal({
                     supabaseAuth
                         .from('leave_requests')
                         .select('student_id')
-                        .eq('classroom_id', classroomId)
                         .eq('class_date', sessionDate)
                         .eq('status', 'approved')
                 ]);
@@ -147,42 +147,46 @@ export default function StartClassModal({
                     (leavesRes.data || []).map((l: any) => l.student_id)
                 );
 
-                setRoster(
-                    initialStudents.map(s => {
-                        const base = {
-                            id: s.id,
-                            name: s.name,
-                            isIncomingReschedule: s.isIncomingReschedule,
-                            missedSessionDate: s.missedSessionDate || null
-                        };
-                        if (dateCovered[s.id]) {
-                            return {
-                                ...base,
-                                attendance: dateCovered[s.id].status as AttendanceStatus,
-                                isApprovedLeave: false
-                            };
-                        }
-                        if (existingAttMap[s.id]) {
-                            return {
-                                ...base,
-                                attendance: existingAttMap[s.id],
-                                isApprovedLeave: approvedLeaveSet.has(s.id)
-                            };
-                        }
-                        if (approvedLeaveSet.has(s.id)) {
-                            return {
-                                ...base,
-                                attendance: 'excused',
-                                isApprovedLeave: true
-                            };
-                        }
-                        return {
+                // Exclude already-excused students (approved leave or excused attendance) so they cannot be double-marked
+                const autoExcluded: string[] = [];
+                const nextRoster: RosterRow[] = [];
+
+                initialStudents.forEach(s => {
+                    const isExcusedAlready = !s.isIncomingReschedule && (existingAttMap[s.id] === 'excused' || approvedLeaveSet.has(s.id));
+                    if (isExcusedAlready) {
+                        autoExcluded.push(`${s.name} (Excused)`);
+                        return;
+                    }
+
+                    const base = {
+                        id: s.id,
+                        name: s.name,
+                        isIncomingReschedule: s.isIncomingReschedule,
+                        missedSessionDate: s.missedSessionDate || null
+                    };
+                    if (dateCovered[s.id]) {
+                        nextRoster.push({
+                            ...base,
+                            attendance: dateCovered[s.id].status as AttendanceStatus,
+                            isApprovedLeave: false
+                        });
+                    } else if (existingAttMap[s.id]) {
+                        nextRoster.push({
+                            ...base,
+                            attendance: existingAttMap[s.id],
+                            isApprovedLeave: false
+                        });
+                    } else {
+                        nextRoster.push({
                             ...base,
                             attendance: null,
                             isApprovedLeave: false
-                        };
-                    })
-                );
+                        });
+                    }
+                });
+
+                setExcusedExcludedNames(autoExcluded);
+                setRoster(nextRoster);
             } catch (err) {
                 console.error('Error loading attendance state for StartClassModal:', err);
             } finally {
@@ -437,10 +441,12 @@ export default function StartClassModal({
                             </div>
                         )}
 
-                        {rescheduledOutNames.length > 0 && (
+                        {(rescheduledOutNames.length > 0 || excusedExcludedNames.length > 0) && (
                             <p className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-lg px-3 py-2">
-                                <span className="font-bold text-amber-700 dark:text-amber-400">Rescheduled to another slot today</span> (excluded from link &amp; attendance):{' '}
-                                <span className="font-semibold text-slate-700 dark:text-slate-300">{rescheduledOutNames.join(', ')}</span>
+                                <span className="font-bold text-amber-700 dark:text-amber-400">Already Excused / Rescheduled today</span> (excluded to prevent duplicate marking):{' '}
+                                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                    {Array.from(new Set([...rescheduledOutNames, ...excusedExcludedNames])).join(', ')}
+                                </span>
                             </p>
                         )}
                     </div>
@@ -538,10 +544,12 @@ export default function StartClassModal({
                             </div>
                         )}
 
-                        {rescheduledOutNames.length > 0 && (
+                        {(rescheduledOutNames.length > 0 || excusedExcludedNames.length > 0) && (
                             <p className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-lg px-3 py-2">
-                                <span className="font-bold text-amber-700 dark:text-amber-400">Rescheduled to another slot today</span> (excluded from link &amp; attendance):{' '}
-                                <span className="font-semibold text-slate-700 dark:text-slate-300">{rescheduledOutNames.join(', ')}</span>
+                                <span className="font-bold text-amber-700 dark:text-amber-400">Already Excused / Rescheduled today</span> (excluded to prevent duplicate marking):{' '}
+                                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                    {Array.from(new Set([...rescheduledOutNames, ...excusedExcludedNames])).join(', ')}
+                                </span>
                             </p>
                         )}
                     </div>
