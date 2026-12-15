@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabaseAuth } from '../../../src/lib/supabase-auth';
 import { cancelAlternativeSpecialSession } from '../../../src/lib/alternative-class-sessions';
@@ -116,36 +116,42 @@ interface AttendanceLog {
     is_temporary: boolean;
 }
 
-export default function AttendancePage() {
+function parseLocalDateParam(ymd: string): Date {
+    const [y, m, d] = ymd.split('-').map(Number);
+    return new Date(y, m - 1, d);
+}
+
+function getTodayLocalYMD(): string {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+function AttendancePageContent() {
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const urlDateParam = searchParams.get('date');
+    const urlClassIdParam = searchParams.get('classId');
+    const urlModeParam = searchParams.get('mode');
+    const validUrlDate = urlDateParam && /^\d{4}-\d{2}-\d{2}$/.test(urlDateParam) ? urlDateParam : null;
+
     const [loading, setLoading] = useState(true);
     const [teacherProfile, setTeacherProfile] = useState<{ id: string; name: string; email: string; phone?: string | null; role?: string; profile_pic_url?: string | null } | null>(null);
     
     // UI State
-    const [mode, setMode] = useState<'class' | 'individual' | 'missed' | 'leaves'>('class');
+    const [mode, setMode] = useState<'class' | 'individual' | 'missed' | 'leaves'>(() => {
+        if (urlModeParam === 'leaves' || urlModeParam === 'individual' || urlModeParam === 'missed' || urlModeParam === 'class') {
+            return urlModeParam;
+        }
+        return 'class';
+    });
     const [leaveRequests, setLeaveRequests] = useState<any[]>([]);
     const [leavesLoading, setLeavesLoading] = useState(false);
     const [leavesFilter, setLeavesFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
-    const [selectedDate, setSelectedDate] = useState<string>(() => {
-        if (typeof window !== 'undefined') {
-            const params = new URLSearchParams(window.location.search);
-            const dateParam = params.get('date');
-            if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
-                return dateParam;
-            }
-        }
-        return new Date().toISOString().split('T')[0];
-    });
-    const [viewDate, setViewDate] = useState(() => {
-        if (typeof window !== 'undefined') {
-            const params = new URLSearchParams(window.location.search);
-            const dateParam = params.get('date');
-            if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
-                return new Date(dateParam);
-            }
-        }
-        return new Date();
-    }); // Calendar month being displayed
+    const [selectedDate, setSelectedDate] = useState<string>(() => validUrlDate || getTodayLocalYMD());
+    const [viewDate, setViewDate] = useState<Date>(() => validUrlDate ? parseLocalDateParam(validUrlDate) : new Date()); // Calendar month being displayed
     
     // Core Data State
     const [classrooms, setClassrooms] = useState<Classroom[]>([]);
@@ -153,13 +159,7 @@ export default function AttendancePage() {
     const [temporaryClasses, setTemporaryClasses] = useState<TemporaryClass[]>([]);
     
     // Expanded batch state
-    const [expandedBatchId, setExpandedBatchId] = useState<string | null>(() => {
-        if (typeof window !== 'undefined') {
-            const params = new URLSearchParams(window.location.search);
-            return params.get('classId');
-        }
-        return null;
-    });
+    const [expandedBatchId, setExpandedBatchId] = useState<string | null>(() => urlClassIdParam || null);
     const [batchStudentsMap, setBatchStudentsMap] = useState<Record<string, Student[]>>({});
     const [batchAttendanceMap, setBatchAttendanceMap] = useState<Record<string, Record<string, 'present' | 'absent' | 'late' | 'excused'>>>({});
     const [batchLoadingMap, setBatchLoadingMap] = useState<Record<string, boolean>>({});
@@ -185,6 +185,8 @@ export default function AttendancePage() {
     const [dateStudentsLoading, setDateStudentsLoading] = useState(false);
     // Key: `${studentId}_${classroomId}` → status
     const [dateAttendanceMap, setDateAttendanceMap] = useState<Record<string, 'present' | 'absent' | 'late' | 'excused'>>({});
+    // Key: student_id → active outgoing reschedule away from selectedDate
+    const [rescheduledOutMap, setRescheduledOutMap] = useState<Record<string, { target_classroom_id: string; override_date: string }>>({});
 
     // Attendance Pending (Missed Classes Report) State
     const [pendingSessions, setPendingSessions] = useState<PendingClassSession[]>([]);
@@ -725,17 +727,37 @@ export default function AttendancePage() {
                     .neq('date', selectedDate)
                     .in('status', ['present', 'late', 'absent', 'excused']);
 
+                const rescheduledOutPromise = supabaseAuth
+                    .from('session_student_overrides')
+                    .select('student_id, target_classroom_id, override_date, booking_status')
+                    .eq('missed_session_date', selectedDate);
+
                 const [
                     { data: permRows },
                     { data: overrideRows },
                     { data: attRows },
-                    { data: coveredRows }
+                    { data: coveredRows },
+                    { data: rescheduledOutRows }
                 ] = await Promise.all([
                     permStudentsPromise,
                     overridesPromise,
                     attendancePromise,
-                    coveredPromise
+                    coveredPromise,
+                    rescheduledOutPromise
                 ]);
+
+                const nextRescheduledOutMap: Record<string, { target_classroom_id: string; override_date: string }> = {};
+                (rescheduledOutRows || []).forEach((r: any) => {
+                    const st = (r.booking_status || '').toLowerCase();
+                    if (st === 'cancelled' || st === 'expired') return;
+                    if (r.student_id && r.target_classroom_id) {
+                        nextRescheduledOutMap[r.student_id] = {
+                            target_classroom_id: r.target_classroom_id,
+                            override_date: r.override_date
+                        };
+                    }
+                });
+                setRescheduledOutMap(nextRescheduledOutMap);
 
                 const coveredMap = buildCoveredAttendanceMap(coveredRows || [], selectedDate);
                 setCoveredAttendanceMap(prev => {
@@ -875,19 +897,36 @@ export default function AttendancePage() {
     const isFirstDateMount = useRef(true);
     const initialClassIdHandled = useRef(false);
 
+    // Sync selectedDate, viewDate, and mode whenever URL query params change (e.g. Review Attendance deep-link)
+    useEffect(() => {
+        if (validUrlDate) {
+            setSelectedDate(validUrlDate);
+            setViewDate(parseLocalDateParam(validUrlDate));
+        }
+        if (urlModeParam === 'leaves' || urlModeParam === 'individual' || urlModeParam === 'missed' || urlModeParam === 'class') {
+            setMode(urlModeParam);
+        }
+        if (urlClassIdParam) {
+            initialClassIdHandled.current = false;
+        }
+    }, [validUrlDate, urlClassIdParam, urlModeParam]);
+
     // Reset expanded batch and cached maps when selectedDate changes to guarantee date-specific roster loading
     useEffect(() => {
         if (isFirstDateMount.current) {
             isFirstDateMount.current = false;
             return;
         }
-        setExpandedBatchId(null);
+        const isTargetUrlDate = Boolean(validUrlDate && selectedDate === validUrlDate && urlClassIdParam);
+        if (!isTargetUrlDate) {
+            setExpandedBatchId(null);
+        }
         setBatchStudentsMap({});
         setBatchAttendanceMap({});
         setDateStudentsData([]);
         setDateAttendanceMap({});
         setDateStudentsLoading(true);
-    }, [selectedDate]);
+    }, [selectedDate, validUrlDate, urlClassIdParam]);
 
     // Accordion Batch expansion fetch
     const handleExpandBatch = async (batchId: string, isTemporary: boolean, forceOpen = false) => {
@@ -1240,19 +1279,24 @@ export default function AttendancePage() {
         }
     };
 
-    // Auto-expand batch if classId was passed via URL
+    // Auto-expand and scroll to target batch when classId is passed via URL (e.g., from Fee Cycle Ledger Review button)
     useEffect(() => {
         if (loading || initialClassIdHandled.current) return;
-        if (typeof window !== 'undefined') {
-            const params = new URLSearchParams(window.location.search);
-            const targetClassId = params.get('classId');
-            if (targetClassId) {
-                initialClassIdHandled.current = true;
-                const isTemp = temporaryClasses.some(tc => tc.classroom_id === targetClassId || tc.id === targetClassId);
-                handleExpandBatch(targetClassId, isTemp, true);
+        if (!urlClassIdParam) return;
+        if (validUrlDate && selectedDate !== validUrlDate) return;
+        if (classrooms.length === 0 && temporaryClasses.length === 0) return;
+
+        initialClassIdHandled.current = true;
+        const isTemp = temporaryClasses.some(tc => tc.classroom_id === urlClassIdParam || tc.id === urlClassIdParam);
+        handleExpandBatch(urlClassIdParam, isTemp, true);
+
+        setTimeout(() => {
+            const el = document.getElementById(`batch-card-${urlClassIdParam}`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
-        }
-    }, [loading, temporaryClasses, classrooms]);
+        }, 150);
+    }, [loading, temporaryClasses, classrooms, urlClassIdParam, validUrlDate, selectedDate]);
 
     const fetchLeaveRequests = useCallback(async (loadedRooms = classrooms) => {
         if (!teacherProfile) return;
@@ -3770,8 +3814,13 @@ export default function AttendancePage() {
 
                                         return (
                                             <div 
-                                                key={batch.id} 
-                                                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden transition-all duration-300"
+                                                key={batch.id}
+                                                id={`batch-card-${batch.id}`}
+                                                className={`bg-white dark:bg-slate-900 rounded-2xl border shadow-xs overflow-hidden transition-all duration-300 ${
+                                                    urlClassIdParam === batch.id && expandedBatchId === batch.id
+                                                        ? 'border-amber-400 dark:border-amber-500 ring-2 ring-amber-400/30'
+                                                        : 'border-slate-200 dark:border-slate-800'
+                                                }`}
                                             >
                                                 {/* Accordion Header */}
                                                 <div 
@@ -4093,19 +4142,30 @@ export default function AttendancePage() {
                                                                     const status = batchAttendance[student.id];
                                                                     const coveredInfo = coveredAttendanceMap[student.id];
                                                                     const isCoveredLocked = !!coveredInfo;
+                                                                    const outReschedule = !student.isMakeup ? rescheduledOutMap[student.id] : null;
+                                                                    const isRescheduledOutLocked = Boolean(
+                                                                        outReschedule && !(outReschedule.target_classroom_id === batch.id && outReschedule.override_date === selectedDate)
+                                                                    );
+                                                                    const outTargetRoomName = outReschedule
+                                                                        ? (classrooms.find(c => c.id === outReschedule.target_classroom_id)?.name || 'another slot')
+                                                                        : '';
                                                                     const currentStatus = isCoveredLocked ? (coveredInfo.status as any) : status;
                                                                     return (
                                                                         <div 
                                                                             key={student.id} 
                                                                             onDoubleClick={() => openStudentAttendanceModal(student.id, student.name, student.profile_pic_url || undefined)}
-                                                                            title="Double-click student to view attendance history"
-                                                                            className="bg-white dark:bg-slate-900 p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-amber-300/60 dark:hover:border-amber-700/60 flex items-center justify-between gap-2 shadow-xs select-none transition-colors"
+                                                                            title={isRescheduledOutLocked ? `Rescheduled to ${outTargetRoomName} on ${outReschedule!.override_date}` : "Double-click student to view attendance history"}
+                                                                            className={`bg-white dark:bg-slate-900 p-2.5 sm:p-3 rounded-xl border flex items-center justify-between gap-2 shadow-xs select-none transition-colors ${
+                                                                                isRescheduledOutLocked
+                                                                                    ? 'border-amber-200/80 dark:border-amber-800/50 bg-amber-50/20 dark:bg-amber-950/10'
+                                                                                    : 'border-slate-200 dark:border-slate-800 hover:border-amber-300/60 dark:hover:border-amber-700/60'
+                                                                            }`}
                                                                         >
                                                                             <div 
                                                                                 onClick={() => openStudentAttendanceModal(student.id, student.name, student.profile_pic_url || undefined)}
                                                                                 className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer group/student"
                                                                             >
-                                                                                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0 group-hover/student:border-[#ecb613] transition-colors">
+                                                                                <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0 group-hover/student:border-[#ecb613] transition-colors ${isRescheduledOutLocked ? 'opacity-50' : ''}`}>
                                                                                     {student.profile_pic_url ? (
                                                                                         <img src={student.profile_pic_url} alt={student.name} className="w-full h-full object-cover" />
                                                                                     ) : (
@@ -4114,10 +4174,15 @@ export default function AttendancePage() {
                                                                                 </div>
                                                                                 <div className="min-w-0 flex-1">
                                                                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                                                                        <h6 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate max-w-full leading-tight group-hover/student:text-[#ecb613] transition-colors">{student.name}</h6>
+                                                                                        <h6 className={`font-bold text-xs sm:text-sm truncate max-w-full leading-tight group-hover/student:text-[#ecb613] transition-colors ${isRescheduledOutLocked ? 'text-slate-400 dark:text-slate-500 line-through' : 'text-slate-900 dark:text-white'}`}>{student.name}</h6>
                                                                                         {student.isMakeup && (
                                                                                             <span className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 shrink-0">
                                                                                                 GUEST • MAKEUP
+                                                                                            </span>
+                                                                                        )}
+                                                                                        {isRescheduledOutLocked && (
+                                                                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shrink-0">
+                                                                                                🔒 Rescheduled → {outTargetRoomName}
                                                                                             </span>
                                                                                         )}
                                                                                         {isCoveredLocked && (
@@ -4135,7 +4200,7 @@ export default function AttendancePage() {
                                                                                 </div>
                                                                             </div>
 
-                                                                            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                                                                            <div className={`flex items-center gap-1 sm:gap-1.5 shrink-0 ${isRescheduledOutLocked ? 'blur-[1.5px] opacity-40 pointer-events-none select-none' : ''}`}>
                                                                                 {/* Accessible View Attendance Button */}
                                                                                 <button
                                                                                     type="button"
@@ -4159,7 +4224,7 @@ export default function AttendancePage() {
                                                                                     const isActive = currentStatus === opt.key;
                                                                                     const studentLockKey = `${batch.id}_${student.id}`;
                                                                                     const isSaving = !!savingAttendanceMap[studentLockKey];
-                                                                                    const isDisabled = isCoveredLocked || isSaving;
+                                                                                    const isDisabled = isCoveredLocked || isRescheduledOutLocked || isSaving;
                                                                                     return (
                                                                                         <button
                                                                                             key={opt.key}
@@ -4325,19 +4390,30 @@ export default function AttendancePage() {
                                                                     const status = dateAttendanceMap[attKey];
                                                                     const coveredInfo = coveredAttendanceMap[entry.student.id];
                                                                     const isCoveredLocked = !!coveredInfo;
+                                                                    const outReschedule = !entry.isMakeup ? rescheduledOutMap[entry.student.id] : null;
+                                                                    const isRescheduledOutLocked = Boolean(
+                                                                        outReschedule && !(outReschedule.target_classroom_id === entry.classroom_id && outReschedule.override_date === selectedDate)
+                                                                    );
+                                                                    const outTargetRoomName = outReschedule
+                                                                        ? (classrooms.find(c => c.id === outReschedule.target_classroom_id)?.name || 'another slot')
+                                                                        : '';
                                                                     const currentStatus = isCoveredLocked ? (coveredInfo.status as any) : status;
                                                                     return (
                                                                         <div
                                                                             key={attKey}
                                                                             onDoubleClick={() => openStudentAttendanceModal(entry.student.id, entry.student.name, entry.student.profile_pic_url || undefined)}
-                                                                            title="Double-click student to view attendance history"
-                                                                            className="px-3 py-2.5 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 hover:bg-slate-50/60 dark:hover:bg-slate-800/20 transition-colors select-none"
+                                                                            title={isRescheduledOutLocked ? `Rescheduled to ${outTargetRoomName} on ${outReschedule!.override_date}` : "Double-click student to view attendance history"}
+                                                                            className={`px-3 py-2.5 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 transition-colors select-none ${
+                                                                                isRescheduledOutLocked
+                                                                                    ? 'bg-amber-50/25 dark:bg-amber-950/10'
+                                                                                    : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/20'
+                                                                            }`}
                                                                         >
                                                                             <div 
                                                                                 onClick={() => openStudentAttendanceModal(entry.student.id, entry.student.name, entry.student.profile_pic_url || undefined)}
                                                                                 className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer group/student"
                                                                             >
-                                                                                <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0 group-hover/student:border-[#ecb613] transition-colors">
+                                                                                <div className={`w-7 h-7 sm:w-9 sm:h-9 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0 group-hover/student:border-[#ecb613] transition-colors ${isRescheduledOutLocked ? 'opacity-50' : ''}`}>
                                                                                     {entry.student.profile_pic_url ? (
                                                                                         <img src={entry.student.profile_pic_url} alt={entry.student.name} className="w-full h-full object-cover" />
                                                                                     ) : (
@@ -4346,9 +4422,14 @@ export default function AttendancePage() {
                                                                                 </div>
                                                                                 <div className="min-w-0 flex-1">
                                                                                     <div className="flex items-center gap-1.5 flex-wrap">
-                                                                                        <h6 className="font-extrabold text-slate-900 dark:text-white text-xs sm:text-sm leading-tight truncate group-hover/student:text-[#ecb613] transition-colors">{entry.student.name}</h6>
+                                                                                        <h6 className={`font-extrabold text-xs sm:text-sm leading-tight truncate group-hover/student:text-[#ecb613] transition-colors ${isRescheduledOutLocked ? 'text-slate-400 dark:text-slate-500 line-through' : 'text-slate-900 dark:text-white'}`}>{entry.student.name}</h6>
                                                                                         {entry.isMakeup && (
                                                                                             <span className="text-[8px] sm:text-[9px] font-black text-blue-500 uppercase tracking-wider block truncate">Makeup Session</span>
+                                                                                        )}
+                                                                                        {isRescheduledOutLocked && (
+                                                                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shrink-0">
+                                                                                                🔒 Rescheduled → {outTargetRoomName}
+                                                                                            </span>
                                                                                         )}
                                                                                         {isCoveredLocked && (
                                                                                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0">
@@ -4361,7 +4442,7 @@ export default function AttendancePage() {
                                                                             </div>
 
                                                                             {/* Accessible View Attendance Button & Attendance buttons */}
-                                                                            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                                                                            <div className={`flex items-center gap-1 sm:gap-1.5 shrink-0 ${isRescheduledOutLocked ? 'blur-[1.5px] opacity-40 pointer-events-none select-none' : ''}`}>
                                                                                 <button
                                                                                     type="button"
                                                                                     onClick={(e) => {
@@ -4384,7 +4465,7 @@ export default function AttendancePage() {
                                                                                     const isActive = currentStatus === opt.key;
                                                                                     const studentLockKey = `${entry.classroom_id}_${entry.student.id}`;
                                                                                     const isSaving = !!savingAttendanceMap[studentLockKey];
-                                                                                    const isDisabled = isCoveredLocked || isSaving;
+                                                                                    const isDisabled = isCoveredLocked || isRescheduledOutLocked || isSaving;
                                                                                     return (
                                                                                         <button
                                                                                             key={opt.key}
@@ -5908,5 +5989,13 @@ export default function AttendancePage() {
                 classroomName={holidayAuditModalState.classroomName}
             />
         </div>
+    );
+}
+
+export default function AttendancePage() {
+    return (
+        <Suspense fallback={null}>
+            <AttendancePageContent />
+        </Suspense>
     );
 }

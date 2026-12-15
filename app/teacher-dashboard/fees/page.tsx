@@ -11,6 +11,7 @@ import { isStudentOperationallyActive } from '../../../src/lib/student-lifecycle
 import FeeCycleLedgerModal from '../../../src/components/teacher-dashboard/fees/FeeCycleLedgerModal';
 import { StudentAttendanceModal } from '../../../src/components/teacher-dashboard/attendance/StudentAttendanceModal';
 import HistoricalReconciliationReviewModal from '../../../src/components/teacher-dashboard/fees/HistoricalReconciliationReviewModal';
+import StudentProfilePopupModal from '../../../src/components/teacher-dashboard/students/StudentProfilePopupModal';
 import { exportFeesCSV } from '../../../src/lib/csv-export';
 
 interface StudentFeesData {
@@ -57,8 +58,20 @@ export default function FeesManagementDashboard() {
     const [payments, setPayments] = useState<PaymentRecord[]>([]);
     const [studentMetricsMap, setStudentMetricsMap] = useState<Record<string, StudentFeeCycleMetrics>>({});
     
-    const [totalCount, setTotalCount] = useState<number>(0);
     const [isRefreshing, setIsRefreshing] = useState(false);
+
+    // Operational data cache & fetch coalescing refs (keeps ledger modal instant & avoids duplicate reloads)
+    const operationalCacheRef = useRef<{
+        attendanceByStudent: Map<string, any[]>;
+        overridesByStudent: Map<string, any[]>;
+        leavesByStudent: Map<string, any[]>;
+        batchSchedules: any[];
+        classroomHolidays: any[];
+    } | null>(null);
+    const inFlightFetchRef = useRef(false);
+    const pendingRefetchRef = useRef(false);
+    const lastLocalMutationAtRef = useRef(0);
+    const realtimeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     
     // UI Filters & Sorting
     type SortField = 'name' | 'join_date' | 'fees_basis' | 'fees_classes_paid' | 'next_collection' | 'fees_amount' | 'status' | 'latest_payment';
@@ -68,14 +81,13 @@ export default function FeesManagementDashboard() {
     const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
 
     const [searchQuery, setSearchQuery] = useState('');
-    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState<string>('all');
     const [basisFilter, setBasisFilter] = useState<'all' | 'monthly' | 'class'>('all');
     const [dateFilter, setDateFilter] = useState<string>('all');
     const [classesLeftFilter, setClassesLeftFilter] = useState<string>('all');
     const [amountFilter, setAmountFilter] = useState<string>('all');
     const [collectionFilter, setCollectionFilter] = useState<string>('all');
-    const [periodPaymentFilter, setPeriodPaymentFilter] = useState<'received_only' | 'all'>('received_only');
+    const [periodPaymentFilter, setPeriodPaymentFilter] = useState<'received_only' | 'all'>('all');
     
     // Month & Date Range Filter State
     const [selectedMonthValue, setSelectedMonthValue] = useState<string>('current_month');
@@ -233,14 +245,6 @@ export default function FeesManagementDashboard() {
         };
     }, [payments, chartTimeframe]);
 
-    // Debounce search query by 350ms to eliminate excessive network requests while typing
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            setDebouncedSearch(searchQuery);
-        }, 350);
-        return () => clearTimeout(timer);
-    }, [searchQuery]);
-
     // Modals
     const [selectedStudent, setSelectedStudent] = useState<StudentFeesData | null>(null);
     const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -259,6 +263,7 @@ export default function FeesManagementDashboard() {
     const [showFullAttendanceModal, setShowFullAttendanceModal] = useState(false);
     const [fullAttendanceStudent, setFullAttendanceStudent] = useState<{ id: string; name: string; avatar?: string } | null>(null);
     const [showReconciliationModal, setShowReconciliationModal] = useState(false);
+    const [profilePopupStudent, setProfilePopupStudent] = useState<StudentFeesData | null>(null);
 
     // Payment Form State
     const [paymentAmount, setPaymentAmount] = useState('');
@@ -322,34 +327,47 @@ export default function FeesManagementDashboard() {
 
         initDashboard();
 
-        // 2. Persistent Single Realtime Subscription Channel
+        // 2. Persistent Single Realtime Subscription Channel (debounced & deduplicated)
         const feesChannel = supabaseAuth
             .channel('admin-fees-payments-realtime')
             .on(
                 'postgres_changes',
                 { event: '*', schema: 'public', table: 'fees_payments' },
                 () => {
-                    fetchDataRef.current?.();
+                    // Skip duplicate reload triggered by our own payment mutation
+                    if (Date.now() - lastLocalMutationAtRef.current < 1500) {
+                        return;
+                    }
+                    if (realtimeDebounceRef.current) {
+                        clearTimeout(realtimeDebounceRef.current);
+                    }
+                    realtimeDebounceRef.current = setTimeout(() => {
+                        fetchDataRef.current?.();
+                    }, 400);
                 }
             )
             .subscribe();
 
         return () => {
             isMounted = false;
+            if (realtimeDebounceRef.current) {
+                clearTimeout(realtimeDebounceRef.current);
+            }
             supabaseAuth.removeChannel(feesChannel);
         };
     }, [router]);
 
-    // 3. Fast Data Fetching (Server-Side Range Pagination + Non-blocking UI Refresh)
+    // 3. Fast Data Fetching (Parallelized, Coalesced, Client-Side Instant Search/Filter)
     const fetchData = useCallback(async () => {
         if (!teacherProfile) return;
+        if (inFlightFetchRef.current) {
+            pendingRefetchRef.current = true;
+            return;
+        }
+        inFlightFetchRef.current = true;
         setIsRefreshing(true);
         try {
-            const sixtyDaysAgo = new Date();
-            sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
-            const startSearchDate = sixtyDaysAgo.toISOString().split('T')[0];
-
-            let studentsQuery = supabaseAuth
+            const studentsQuery = supabaseAuth
                 .from('users')
                 .select(`
                     id,
@@ -368,22 +386,13 @@ export default function FeesManagementDashboard() {
                         joined_at,
                         classrooms(id, name, type)
                     )
-                `, { count: 'exact' })
-                .or('role.eq.student,role.eq.pending,role.eq.mentor')
-                .eq('status', 'active');
-
-            if (debouncedSearch.trim() !== '') {
-                studentsQuery = studentsQuery.ilike('name', `%${debouncedSearch.trim()}%`);
-            }
-
-            if (basisFilter !== 'all') {
-                studentsQuery = studentsQuery.eq('fees_basis', basisFilter);
-            }
-
-            studentsQuery = studentsQuery
+                `)
+                .in('role', ['student', 'pending', 'mentor'])
+                .eq('status', 'active')
                 .order('name', { ascending: true });
 
-            const [studentsRes, paymentsRes] = await Promise.all([
+            // Fetch independent datasets in parallel (eliminates sequential waterfall for schedules & holidays)
+            const [studentsRes, paymentsRes, schedRes, holidaysRes] = await Promise.all([
                 studentsQuery,
                 supabaseAuth
                     .from('fees_payments')
@@ -398,7 +407,14 @@ export default function FeesManagementDashboard() {
                         status,
                         created_at
                     `)
-                    .order('payment_date', { ascending: false })
+                    .order('payment_date', { ascending: false }),
+                supabaseAuth
+                    .from('batch_schedules')
+                    .select('id, classroom_id, day_of_week, start_time, end_time'),
+                supabaseAuth
+                    .from('classroom_holidays')
+                    .select('id, classroom_id, holiday_date, holiday_type, alternative_date, reason, status')
+                    .eq('status', 'active')
             ]);
 
             if (studentsRes.data) {
@@ -453,7 +469,6 @@ export default function FeesManagementDashboard() {
                         };
                     });
                 setStudents(formatted);
-                setTotalCount(studentsRes.count ?? formatted.length);
 
                 // Batch-fetch operational records for all loaded students to compute dynamic fee metrics
                 const allStudentIds = formatted.map(s => s.id);
@@ -469,10 +484,10 @@ export default function FeesManagementDashboard() {
 
                     // Batch-fetch all operational records for the loaded students without artificial rolling lower-bound
                     // to ensure authoritative ledger calculation has symmetrical lifetime payment and attendance scope.
-                    const [attRes, ovRes, lvsRes, schedRes, holidaysRes] = await Promise.all([
+                    const [attRes, ovRes, lvsRes] = await Promise.all([
                         supabaseAuth
                             .from('attendance')
-                            .select('*')
+                            .select('id, student_id, classroom_id, date, status, on_behalf_of_date')
                             .in('student_id', allStudentIds),
                         supabaseAuth
                             .from('session_student_overrides')
@@ -482,15 +497,51 @@ export default function FeesManagementDashboard() {
                             .from('leave_requests')
                             .select('id, student_id, classroom_id, class_date, status')
                             .in('student_id', allStudentIds)
-                            .eq('status', 'approved'),
-                        supabaseAuth
-                            .from('batch_schedules')
-                            .select('id, classroom_id, day_of_week, start_time, end_time'),
-                        supabaseAuth
-                            .from('classroom_holidays')
-                            .select('id, classroom_id, holiday_date, holiday_type, alternative_date, reason, status')
-                            .eq('status', 'active')
+                            .eq('status', 'approved')
                     ]);
+
+                    // Pre-group operational records by student_id for O(1) per-student lookup (eliminates O(N*A) scan)
+                    const attendanceByStudent = new Map<string, any[]>();
+                    (attRes.data || []).forEach((a: any) => {
+                        let list = attendanceByStudent.get(a.student_id);
+                        if (!list) {
+                            list = [];
+                            attendanceByStudent.set(a.student_id, list);
+                        }
+                        list.push(a);
+                    });
+
+                    const overridesByStudent = new Map<string, any[]>();
+                    (ovRes.data || []).forEach((o: any) => {
+                        let list = overridesByStudent.get(o.student_id);
+                        if (!list) {
+                            list = [];
+                            overridesByStudent.set(o.student_id, list);
+                        }
+                        list.push(o);
+                    });
+
+                    const leavesByStudent = new Map<string, any[]>();
+                    (lvsRes.data || []).forEach((l: any) => {
+                        let list = leavesByStudent.get(l.student_id);
+                        if (!list) {
+                            list = [];
+                            leavesByStudent.set(l.student_id, list);
+                        }
+                        list.push(l);
+                    });
+
+                    const allBatchSchedules = schedRes.data || [];
+                    const allHolidays = holidaysRes.data || [];
+
+                    // Cache operational data so opening a student's Fee Cycle Ledger Modal is instant
+                    operationalCacheRef.current = {
+                        attendanceByStudent,
+                        overridesByStudent,
+                        leavesByStudent,
+                        batchSchedules: allBatchSchedules,
+                        classroomHolidays: allHolidays
+                    };
 
                     const newMetrics: Record<string, StudentFeeCycleMetrics> = {};
                     formatted.forEach(s => {
@@ -503,11 +554,11 @@ export default function FeesManagementDashboard() {
                         newMetrics[s.id] = calculateStudentFeeCycleMetrics({
                             student: s,
                             classrooms: sClassrooms,
-                            batchSchedules: schedRes.data || [],
-                            attendance: attRes.data || [],
-                            overrides: ovRes.data || [],
-                            leaveRequests: lvsRes.data || [],
-                            classroomHolidays: holidaysRes.data || [],
+                            batchSchedules: allBatchSchedules,
+                            attendance: attendanceByStudent.get(s.id) || [],
+                            overrides: overridesByStudent.get(s.id) || [],
+                            leaveRequests: leavesByStudent.get(s.id) || [],
+                            classroomHolidays: allHolidays,
                             payments: studentPaymentsMap[s.id] || [],
                             today: now
                         });
@@ -523,10 +574,15 @@ export default function FeesManagementDashboard() {
         } catch (err) {
             console.error('Error fetching fees dashboard data:', err);
         } finally {
+            inFlightFetchRef.current = false;
             setLoading(false);
             setIsRefreshing(false);
+            if (pendingRefetchRef.current) {
+                pendingRefetchRef.current = false;
+                fetchDataRef.current?.();
+            }
         }
-    }, [teacherProfile, debouncedSearch, basisFilter]);
+    }, [teacherProfile]);
 
     const fetchDataRef = useRef(fetchData);
     useEffect(() => {
@@ -537,7 +593,7 @@ export default function FeesManagementDashboard() {
         if (teacherProfile) {
             fetchData();
         }
-    }, [teacherProfile, debouncedSearch, basisFilter, fetchData]);
+    }, [teacherProfile, fetchData]);
 
     const handleLogout = async () => {
         await supabaseAuth.auth.signOut();
@@ -635,7 +691,7 @@ export default function FeesManagementDashboard() {
         setClassesLeftFilter('all');
         setAmountFilter('all');
         setCollectionFilter('all');
-        setPeriodPaymentFilter('received_only');
+        setPeriodPaymentFilter('all');
         setSelectedMonthValue('current_month');
         setCustomStartDate('');
         setCustomEndDate('');
@@ -643,7 +699,7 @@ export default function FeesManagementDashboard() {
         setSortOrder('asc');
     };
 
-    const hasActiveFilters = searchQuery !== '' || basisFilter !== 'all' || statusFilter !== 'all' || dateFilter !== 'all' || classesLeftFilter !== 'all' || amountFilter !== 'all' || collectionFilter !== 'all' || periodPaymentFilter !== 'received_only' || selectedMonthValue !== 'current_month';
+    const hasActiveFilters = searchQuery !== '' || basisFilter !== 'all' || statusFilter !== 'all' || dateFilter !== 'all' || classesLeftFilter !== 'all' || amountFilter !== 'all' || collectionFilter !== 'all' || periodPaymentFilter !== 'all' || selectedMonthValue !== 'current_month';
 
     // Filtering & Sorting logic with Memoized Statuses & Period Payment Filters
     const { periodPaymentsMap, filteredStudents } = useMemo(() => {
@@ -963,7 +1019,8 @@ export default function FeesManagementDashboard() {
             setShowPaymentModal(false);
             setPendingPaymentToReconcile(null);
             
-            // Refresh data
+            // Refresh data (mark local mutation so realtime channel doesn't trigger a duplicate reload)
+            lastLocalMutationAtRef.current = Date.now();
             fetchData();
         } catch (err: any) {
             console.error('Error saving payment:', err);
@@ -973,29 +1030,28 @@ export default function FeesManagementDashboard() {
         }
     };
 
-    // Fetch Student History (Payments & Notifications)
+    // Fetch Student History (Payments & Notifications in parallel; pre-populate payments from cache)
     const openHistoryModal = async (student: StudentFeesData) => {
         setSelectedStudent(student);
+        setStudentPayments(paymentsMap[student.id] || []);
         setHistoryLoading(true);
         setShowHistoryModal(true);
         try {
-            // Fetch Payments
-            const { data: paymentsData } = await supabaseAuth
-                .from('fees_payments')
-                .select('*')
-                .eq('student_id', student.id)
-                .order('payment_date', { ascending: false });
-            
-            setStudentPayments(paymentsData || []);
+            const [paymentsRes, notificationsRes] = await Promise.all([
+                supabaseAuth
+                    .from('fees_payments')
+                    .select('id, student_id, amount, payment_date, payment_method, classes_added, notes, status, created_at')
+                    .eq('student_id', student.id)
+                    .order('payment_date', { ascending: false }),
+                supabaseAuth
+                    .from('fees_notifications')
+                    .select('id, student_id, notification_type, sent_at, channel, status')
+                    .eq('student_id', student.id)
+                    .order('sent_at', { ascending: false })
+            ]);
 
-            // Fetch Notifications
-            const { data: notificationsData } = await supabaseAuth
-                .from('fees_notifications')
-                .select('*')
-                .eq('student_id', student.id)
-                .order('sent_at', { ascending: false });
-
-            setStudentNotifications(notificationsData || []);
+            setStudentPayments((paymentsRes.data as PaymentRecord[]) || []);
+            setStudentNotifications((notificationsRes.data as NotificationRecord[]) || []);
         } catch (err) {
             console.error('Error fetching history:', err);
         } finally {
@@ -1003,7 +1059,7 @@ export default function FeesManagementDashboard() {
         }
     };
 
-    // Open Fee Cycle Class Ledger Modal (Detail On Demand)
+    // Open Fee Cycle Class Ledger Modal (Uses cached operational data for instant open)
     const openLedgerModal = async (student: StudentFeesData) => {
         setSelectedLedgerStudent(student);
         setShowLedgerModal(true);
@@ -1018,44 +1074,60 @@ export default function FeesManagementDashboard() {
             }));
 
             const now = new Date();
-            const studentPayments = payments.filter(p => p.student_id === student.id);
-            const cycle = getStudentBillingCycle(
-                student.fees_collection_date,
-                studentPayments,
-                now,
-                student.join_date
-            );
+            const studentPayments = paymentsMap[student.id] || [];
 
-            // Fetch complete student history without artificial rolling lower-bound to guarantee
-            // symmetrical payment and attendance scope for authoritative fee cycle ledger evaluation
-            const [attRes, ovRes, lvsRes, schedRes, holidaysRes] = await Promise.all([
-                supabaseAuth
-                    .from('attendance')
-                    .select('*')
-                    .eq('student_id', student.id),
-                supabaseAuth
-                    .from('session_student_overrides')
-                    .select('id, student_id, target_classroom_id, override_date, reason')
-                    .eq('student_id', student.id),
-                supabaseAuth
-                    .from('leave_requests')
-                    .select('id, student_id, classroom_id, class_date, status')
-                    .eq('student_id', student.id)
-                    .eq('status', 'approved'),
-                supabaseAuth
-                    .from('batch_schedules')
-                    .select('id, classroom_id, day_of_week, start_time, end_time')
-                    .in('classroom_id', sClassrooms.map(c => c.id).filter(Boolean)),
-                supabaseAuth
-                    .from('classroom_holidays')
-                    .select('id, classroom_id, holiday_date, holiday_type, alternative_date, reason, status')
-                    .eq('status', 'active')
-            ]);
+            // Reuse already-fetched operational data from fetchData when available (eliminates 5 DB round-trips per click)
+            let studentAttendance: any[];
+            let studentOverrides: any[];
+            let studentLeaves: any[];
+            let studentSchedules: any[];
+            let activeHolidays: any[];
+
+            const cached = operationalCacheRef.current;
+            if (cached) {
+                studentAttendance = cached.attendanceByStudent.get(student.id) || [];
+                studentOverrides = cached.overridesByStudent.get(student.id) || [];
+                studentLeaves = cached.leavesByStudent.get(student.id) || [];
+                const sClassroomIds = new Set(sClassrooms.map(c => c.id).filter(Boolean));
+                studentSchedules = sClassroomIds.size > 0
+                    ? cached.batchSchedules.filter((bs: any) => sClassroomIds.has(bs.classroom_id))
+                    : [];
+                activeHolidays = cached.classroomHolidays;
+            } else {
+                const [attRes, ovRes, lvsRes, schedRes, holidaysRes] = await Promise.all([
+                    supabaseAuth
+                        .from('attendance')
+                        .select('id, student_id, classroom_id, date, status, on_behalf_of_date')
+                        .eq('student_id', student.id),
+                    supabaseAuth
+                        .from('session_student_overrides')
+                        .select('id, student_id, target_classroom_id, override_date, reason')
+                        .eq('student_id', student.id),
+                    supabaseAuth
+                        .from('leave_requests')
+                        .select('id, student_id, classroom_id, class_date, status')
+                        .eq('student_id', student.id)
+                        .eq('status', 'approved'),
+                    supabaseAuth
+                        .from('batch_schedules')
+                        .select('id, classroom_id, day_of_week, start_time, end_time')
+                        .in('classroom_id', sClassrooms.map(c => c.id).filter(Boolean)),
+                    supabaseAuth
+                        .from('classroom_holidays')
+                        .select('id, classroom_id, holiday_date, holiday_type, alternative_date, reason, status')
+                        .eq('status', 'active')
+                ]);
+                studentAttendance = attRes.data || [];
+                studentOverrides = ovRes.data || [];
+                studentLeaves = lvsRes.data || [];
+                studentSchedules = schedRes.data || [];
+                activeHolidays = holidaysRes.data || [];
+            }
 
             // Resolve any historical or alternative classrooms present in attendance records
             const knownClassroomIds = new Set(sClassrooms.map(c => c.id).filter(Boolean));
             const missingClassroomIds = Array.from(new Set(
-                (attRes.data || [])
+                studentAttendance
                     .map((a: any) => a.classroom_id)
                     .filter((cid: string) => cid && !knownClassroomIds.has(cid))
             ));
@@ -1080,7 +1152,7 @@ export default function FeesManagementDashboard() {
                 if (c.id && c.name) classroomNameLookup.set(c.id, c.name);
             });
 
-            const enrichedAttendance = (attRes.data || []).map((a: any) => ({
+            const enrichedAttendance = studentAttendance.map((a: any) => ({
                 ...a,
                 classroom_name: classroomNameLookup.get(a.classroom_id) || undefined
             }));
@@ -1088,11 +1160,11 @@ export default function FeesManagementDashboard() {
             const report = getStudentFeeCycleLedger({
                 student,
                 classrooms: allClassrooms,
-                batchSchedules: schedRes.data || [],
+                batchSchedules: studentSchedules,
                 attendance: enrichedAttendance,
-                overrides: ovRes.data || [],
-                leaveRequests: lvsRes.data || [],
-                classroomHolidays: holidaysRes.data || [],
+                overrides: studentOverrides,
+                leaveRequests: studentLeaves,
+                classroomHolidays: activeHolidays,
                 payments: studentPayments,
                 today: now
             });
@@ -1238,6 +1310,7 @@ export default function FeesManagementDashboard() {
             
             // Refresh local modal state
             setStudentPayments(prev => prev.map(p => p.id === paymentId ? { ...p, status: 'approved', classes_added: classesToAdd } : p));
+            lastLocalMutationAtRef.current = Date.now();
             fetchData();
         } catch (err: any) {
             console.error('Error approving payment:', err);
@@ -1272,6 +1345,7 @@ export default function FeesManagementDashboard() {
                     : 'Payment rejected.'
             });
             setStudentPayments(prev => prev.map(p => p.id === paymentId ? { ...p, status: 'rejected' } : p));
+            lastLocalMutationAtRef.current = Date.now();
             fetchData();
         } catch (err: any) {
             console.error('Error rejecting payment:', err);
@@ -1306,6 +1380,7 @@ export default function FeesManagementDashboard() {
             });
 
             // Refresh global data
+            lastLocalMutationAtRef.current = Date.now();
             fetchData();
         } catch (err: any) {
             console.error('Error voiding fee payment record:', err);
@@ -1975,8 +2050,13 @@ export default function FeesManagementDashboard() {
                                                             
                                                             {/* Student Profile & Batch */}
                                                             <td className="px-4 py-3.5 min-w-[200px]">
-                                                                <div className="flex items-center gap-3">
-                                                                    <div className="size-9 rounded-full bg-[#ecb613]/10 text-[#ecb613] font-bold flex items-center justify-center overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setProfilePopupStudent(student)}
+                                                                    className="flex items-center gap-3 w-full text-left group cursor-pointer"
+                                                                    title={`View ${student.name}'s profile`}
+                                                                >
+                                                                    <div className="size-9 rounded-full bg-[#ecb613]/10 text-[#ecb613] font-bold flex items-center justify-center overflow-hidden border border-slate-200 dark:border-slate-700 group-hover:border-[#ecb613] transition-colors shrink-0">
                                                                         {student.profile_pic_url ? (
                                                                             <img src={student.profile_pic_url} alt="" className="w-full h-full object-cover" />
                                                                         ) : (
@@ -1984,12 +2064,14 @@ export default function FeesManagementDashboard() {
                                                                         )}
                                                                     </div>
                                                                     <div className="min-w-0 flex-1">
-                                                                        <p className="text-sm font-bold text-slate-900 dark:text-white leading-tight truncate">{student.name}</p>
+                                                                        <p className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-[#b45309] dark:group-hover:text-[#ecb613] group-hover:underline leading-tight truncate transition-colors">
+                                                                            {student.name}
+                                                                        </p>
                                                                         <p className="text-[11px] font-medium text-slate-400 mt-0.5 truncate" title={student.batch_name === 'Unassigned' ? 'No Batch' : student.batch_name}>
                                                                             {student.batch_name === 'Unassigned' ? 'No Batch' : student.batch_name}
                                                                         </p>
                                                                     </div>
-                                                                </div>
+                                                                </button>
                                                             </td>
 
                                                             {/* Joining Date */}
@@ -2192,7 +2274,7 @@ export default function FeesManagementDashboard() {
                                                                     </span>
                                                                 )}
                                                                 {status === 'pending_verification' && (() => {
-                                                                    const pendingPayment = payments.find(p => p.student_id === student.id && p.status === 'pending_approval');
+                                                                    const pendingPayment = (paymentsMap[student.id] || []).find(p => p.status === 'pending_approval');
                                                                     const amountStr = pendingPayment ? ` (₹${pendingPayment.amount.toLocaleString('en-IN')})` : '';
                                                                     return (
                                                                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 animate-pulse">
@@ -2903,6 +2985,18 @@ export default function FeesManagementDashboard() {
             <HistoricalReconciliationReviewModal
                 isOpen={showReconciliationModal}
                 onClose={() => setShowReconciliationModal(false)}
+            />
+
+            {/* Quick Student Profile Popup Modal */}
+            <StudentProfilePopupModal
+                isOpen={Boolean(profilePopupStudent)}
+                onClose={() => setProfilePopupStudent(null)}
+                student={profilePopupStudent ? {
+                    ...profilePopupStudent,
+                    effective_credits: studentMetricsMap[profilePopupStudent.id]?.creditsRemaining ?? profilePopupStudent.fees_classes_paid
+                } : null}
+                onOpenLedger={profilePopupStudent ? () => openLedgerModal(profilePopupStudent) : undefined}
+                onOpenPaymentHistory={profilePopupStudent ? () => openHistoryModal(profilePopupStudent) : undefined}
             />
         </div>
     );

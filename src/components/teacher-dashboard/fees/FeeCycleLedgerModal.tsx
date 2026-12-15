@@ -104,8 +104,8 @@ export default function FeeCycleLedgerModal({
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* Header */}
-                <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between shrink-0">
-                    <div className="flex items-center gap-3 min-w-0">
+                <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                         <div className="size-10 rounded-full bg-[#ecb613]/10 text-[#ecb613] font-bold flex items-center justify-center overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0">
                             {studentAvatar ? (
                                 <img src={studentAvatar} alt="" className="w-full h-full object-cover" />
@@ -113,8 +113,8 @@ export default function FeeCycleLedgerModal({
                                 <span>{studentName.charAt(0)}</span>
                             )}
                         </div>
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 min-w-0">
                                 <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
                                     {studentName}
                                 </h3>
@@ -122,13 +122,13 @@ export default function FeeCycleLedgerModal({
                                     {report?.feesBasis === 'monthly' ? 'Monthly' : 'Class Basis'}
                                 </span>
                             </div>
-                            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                                <span>{studentBatch || 'Regular Batch'}</span>
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                <span className="truncate max-w-full">{studentBatch || 'Regular Batch'}</span>
                                 {report?.cycleStart && report?.nextDueDate && (
                                     <>
                                         <span className="text-slate-300 dark:text-slate-600">•</span>
-                                        <span className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                                            <Calendar className="size-3 text-slate-400" />
+                                        <span className="font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1 whitespace-nowrap">
+                                            <Calendar className="size-3 text-slate-400 shrink-0" />
                                             {report.cycleStart} → {report.nextDueDate}
                                         </span>
                                     </>
@@ -137,24 +137,24 @@ export default function FeeCycleLedgerModal({
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2 ml-auto shrink-0">
+                    <div className="flex items-center justify-end gap-2 shrink-0">
                         <button
                             type="button"
                             onClick={() => setShowAdjustModal(true)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700 transition-colors cursor-pointer whitespace-nowrap"
                             title="Manually credit or debit class balance"
                         >
-                            <span className="font-black text-sm">±</span>
+                            <span className="font-black text-sm leading-none">±</span>
                             <span className="hidden sm:inline">Adjust Classes</span>
                         </button>
                         {onViewAttendanceHistory && (
                             <button
                                 type="button"
                                 onClick={onViewAttendanceHistory}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
                                 title="View complete attendance timeline across all classrooms"
                             >
-                                <CalendarCheck className="size-3.5 text-slate-500 dark:text-slate-400" />
+                                <CalendarCheck className="size-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
                                 <span className="hidden sm:inline">Attendance History</span>
                                 <span className="sm:hidden">History</span>
                             </button>
@@ -162,7 +162,7 @@ export default function FeeCycleLedgerModal({
                         <button
                             type="button"
                             onClick={onClose}
-                            className="size-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            className="size-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
                             aria-label="Close modal"
                         >
                             <X className="size-4" />

@@ -213,63 +213,72 @@ export default function ClassroomDashboardPage({
     const [isSendingClassroomMessage, setIsSendingClassroomMessage] = useState(false);
     const [isEndingSession, setIsEndingSession] = useState(false);
     const [refreshTrigger, setRefreshTrigger] = useState(0);
+    const [confirmEndSession, setConfirmEndSession] = useState(false);
     const lastRefreshAtRef = useRef<number>(Date.now());
     const refreshInProgressRef = useRef<boolean>(false);
 
+    useEffect(() => {
+        if (!confirmEndSession) return;
+        const t = setTimeout(() => setConfirmEndSession(false), 4000);
+        return () => clearTimeout(t);
+    }, [confirmEndSession]);
+
     const handleEndClassSessionInternal = async () => {
         if (isEndingSession) return;
-        if (confirm('Are you sure you want to end this active class session?')) {
-            setIsEndingSession(true);
-            const t0 = performance.now();
+        if (!confirmEndSession) {
+            setConfirmEndSession(true);
+            return;
+        }
+        setConfirmEndSession(false);
+        setIsEndingSession(true);
+        const t0 = performance.now();
 
-            const activeSessionStr = typeof window !== 'undefined' ? localStorage.getItem('active_class_session') : null;
-            let startedAtTime = classroom?.live_session_started_at 
-                ? new Date(classroom.live_session_started_at).getTime() 
-                : Date.now() - Math.max(0, secondsElapsed || 0) * 1000;
-            let activeDate = sessionDate || new Date().toISOString().split('T')[0];
-            let activeType = sessionType || 'online';
+        const activeSessionStr = typeof window !== 'undefined' ? localStorage.getItem('active_class_session') : null;
+        let startedAtTime = classroom?.live_session_started_at 
+            ? new Date(classroom.live_session_started_at).getTime() 
+            : Date.now() - Math.max(0, secondsElapsed || 0) * 1000;
+        let activeDate = sessionDate || new Date().toISOString().split('T')[0];
+        let activeType = sessionType || 'online';
 
-            if (activeSessionStr) {
-                try {
-                    const parsed = JSON.parse(activeSessionStr);
-                    if (parsed.startedAt && !isNaN(parsed.startedAt)) startedAtTime = parsed.startedAt;
-                    if (parsed.sessionDate) activeDate = parsed.sessionDate;
-                    if (parsed.sessionType) activeType = parsed.sessionType;
-                } catch (e) {
-                    console.error('Error parsing active session:', e);
-                }
-            }
-
+        if (activeSessionStr) {
             try {
-                const endedAtTime = Date.now();
-                const durationSecs = Math.max(1, Math.floor((endedAtTime - startedAtTime) / 1000));
-
-                await endActiveClass({
-                    classroomId,
-                    sessionDate: activeDate,
-                    sessionType: activeType,
-                    startedAt: startedAtTime,
-                    endedAt: endedAtTime,
-                    durationSeconds: durationSecs
-                });
-
-                setClassroom(prev => prev ? { ...prev, is_live: false, live_meeting_link: null, live_session_started_at: null } : null);
-
-                if (process.env.NODE_ENV !== 'production') {
-                    console.log(`[Perf-ClassroomDetailEnd] Session ended in ${(performance.now() - t0).toFixed(1)}ms`);
-                }
-
-                if (isMeetingView) {
-                    router.push(`/teacher-dashboard/classrooms/${classroomId}`);
-                } else {
-                    setRefreshTrigger(prev => prev + 1);
-                }
-            } catch (err: any) {
-                console.error('Error ending class session:', err);
-                alert(`Failed to end class session: ${err.message || 'Please try again.'}`);
-            } finally {
-                setIsEndingSession(false);
+                const parsed = JSON.parse(activeSessionStr);
+                if (parsed.startedAt && !isNaN(parsed.startedAt)) startedAtTime = parsed.startedAt;
+                if (parsed.sessionDate) activeDate = parsed.sessionDate;
+                if (parsed.sessionType) activeType = parsed.sessionType;
+            } catch (e) {
+                console.error('Error parsing active session:', e);
             }
+        }
+
+        try {
+            const endedAtTime = Date.now();
+            const durationSecs = Math.max(1, Math.floor((endedAtTime - startedAtTime) / 1000));
+
+            await endActiveClass({
+                classroomId,
+                sessionDate: activeDate,
+                sessionType: activeType,
+                startedAt: startedAtTime,
+                endedAt: endedAtTime,
+                durationSeconds: durationSecs
+            });
+
+            setClassroom(prev => prev ? { ...prev, is_live: false, live_meeting_link: null, live_session_started_at: null } : null);
+
+            if (process.env.NODE_ENV !== 'production') {
+                console.log(`[Perf-ClassroomDetailEnd] Session ended in ${(performance.now() - t0).toFixed(1)}ms`);
+            }
+
+            if (isMeetingView) {
+                router.push(`/teacher-dashboard/classrooms/${classroomId}`);
+            } else {
+                setRefreshTrigger(prev => prev + 1);
+            }
+        } catch (err: any) {
+            console.error('Error ending class session:', err);
+        } finally {
+            setIsEndingSession(false);
         }
     };
 
@@ -6066,10 +6075,14 @@ export default function ClassroomDashboardPage({
                                 <button
                                     disabled={isEndingSession}
                                     onClick={effectiveEndSession}
-                                    className="flex-1 sm:flex-initial px-4 py-2 bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                    className={`flex-1 sm:flex-initial px-4 py-2 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                                        confirmEndSession
+                                            ? 'bg-amber-600 hover:bg-amber-700 animate-pulse'
+                                            : 'bg-rose-500 hover:bg-rose-600'
+                                    }`}
                                 >
                                     {isEndingSession ? <Loader2 className="w-3.5 h-3.5 animate-spin text-white" /> : <LogOut size={14} />}
-                                    {isEndingSession ? 'Ending...' : 'End Class'}
+                                    {isEndingSession ? 'Ending...' : confirmEndSession ? 'Confirm End?' : 'End Class'}
                                 </button>
                             </div>
                         </div>

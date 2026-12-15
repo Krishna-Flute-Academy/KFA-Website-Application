@@ -457,7 +457,14 @@ export default function ClassroomsPage() {
     };
 
     const [endingSessionId, setEndingSessionId] = useState<string | null>(null);
+    const [confirmEndRoomId, setConfirmEndRoomId] = useState<string | null>(null);
     const [startingClassroomId, setStartingClassroomId] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!confirmEndRoomId) return;
+        const t = setTimeout(() => setConfirmEndRoomId(null), 4000);
+        return () => clearTimeout(t);
+    }, [confirmEndRoomId]);
 
     const isClassLive = (room: any) => {
         if (room.is_live) return true;
@@ -479,11 +486,14 @@ export default function ClassroomsPage() {
         const targetRoomId = room.type === 'permanent' ? room.id : (room.classroom_id || room.id);
         const roomName = room.name || room.title || 'this class';
 
-        if (!window.confirm(`Are you sure you want to stop/end the live class session for "${roomName}"?`)) {
+        if (startingClassroomId || endingSessionId) return;
+
+        // Inline 2-click confirm (never blocked by webview/iframe confirm dialogs)
+        if (confirmEndRoomId !== room.id) {
+            setConfirmEndRoomId(room.id);
             return;
         }
-
-        if (startingClassroomId || endingSessionId) return;
+        setConfirmEndRoomId(null);
 
         setEndingSessionId(room.id);
         try {
@@ -1826,7 +1836,7 @@ export default function ClassroomsPage() {
                                                             ) : (
                                                                 <>
                                                                     <Square className="size-3 fill-current" />
-                                                                    <span>End Class</span>
+                                                                    <span>{confirmEndRoomId === room.id ? 'Confirm End?' : 'End Class'}</span>
                                                                 </>
                                                             )}
                                                         </button>
@@ -2092,7 +2102,7 @@ export default function ClassroomsPage() {
                                                                 ) : (
                                                                     <>
                                                                         <Square className="size-3 fill-current" />
-                                                                        <span>End Class</span>
+                                                                        <span>{confirmEndRoomId === room.id ? 'Confirm End?' : 'End Class'}</span>
                                                                     </>
                                                                 )}
                                                             </button>
@@ -2443,7 +2453,7 @@ export default function ClassroomsPage() {
                                                                         ) : (
                                                                             <>
                                                                                 <Square className="size-3 fill-current" />
-                                                                                <span>End Class</span>
+                                                                                <span>{confirmEndRoomId === room.id ? 'Confirm End?' : 'End Class'}</span>
                                                                             </>
                                                                         )}
                                                                     </button>

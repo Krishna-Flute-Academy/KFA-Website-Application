@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { supabaseAuth } from '../lib/supabase-auth';
 import { supabase } from '../lib/supabase';
-import { endActiveClass } from '../lib/class-session-lifecycle';
+import { endActiveClass, getLocalActiveSession } from '../lib/class-session-lifecycle';
 
 interface TeacherSidebarProps {
     teacherProfile: { id?: string; name: string; email: string; role?: string; phone?: string | null; profile_pic_url?: string | null } | null;
@@ -51,6 +51,13 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
     const [unreadTasksCount, setUnreadTasksCount] = useState(0);
     const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
     const [isEndingSession, setIsEndingSession] = useState(false);
+    const [confirmEndSidebar, setConfirmEndSidebar] = useState(false);
+
+    useEffect(() => {
+        if (!confirmEndSidebar) return;
+        const t = setTimeout(() => setConfirmEndSidebar(false), 4000);
+        return () => clearTimeout(t);
+    }, [confirmEndSidebar]);
     const [isOpen, setIsOpen] = useState(false);
 
     // Widget Minimize / Maximize State for active classroom session
@@ -525,13 +532,29 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
         };
         document.addEventListener('visibilitychange', handleVisibility);
 
-        // Sync with browser custom events and localStorage
-        const handleSessionEvent = () => {
+        // Sync with browser custom events and localStorage (instant 0ms UI update)
+        const handleSessionStarted = () => {
+            const local = getLocalActiveSession();
+            if (local) {
+                setActiveSession(local);
+            }
             checkActiveSessionInDB();
         };
-        window.addEventListener('storage', handleSessionEvent);
-        window.addEventListener('class_session_started', handleSessionEvent);
-        window.addEventListener('class_session_ended', handleSessionEvent);
+        const handleSessionEnded = () => {
+            setActiveSession(null);
+            setConfirmEndSidebar(false);
+        };
+        const handleStorage = () => {
+            const local = getLocalActiveSession();
+            if (local) {
+                setActiveSession(local);
+            } else {
+                setActiveSession(null);
+            }
+        };
+        window.addEventListener('storage', handleStorage);
+        window.addEventListener('class_session_started', handleSessionStarted);
+        window.addEventListener('class_session_ended', handleSessionEnded);
 
         // Supabase Realtime subscription on classrooms table
         const classroomsRealtimeChannel = supabaseAuth
@@ -547,9 +570,9 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
 
         return () => {
             document.removeEventListener('visibilitychange', handleVisibility);
-            window.removeEventListener('storage', handleSessionEvent);
-            window.removeEventListener('class_session_started', handleSessionEvent);
-            window.removeEventListener('class_session_ended', handleSessionEvent);
+            window.removeEventListener('storage', handleStorage);
+            window.removeEventListener('class_session_started', handleSessionStarted);
+            window.removeEventListener('class_session_ended', handleSessionEnded);
             supabaseAuth.removeChannel(classroomsRealtimeChannel);
         };
     }, [teacherProfile?.id, userRole]);
@@ -884,39 +907,45 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
                             aria-label="End active class session"
                             onClick={async () => {
                                 if (isEndingSession) return;
-                                if (confirm('Are you sure you want to end this active class session?')) {
-                                    setIsEndingSession(true);
-                                    const sessionToClear = activeSession;
-                                    if (!sessionToClear) {
-                                        setIsEndingSession(false);
-                                        return;
-                                    }
+                                if (!confirmEndSidebar) {
+                                    setConfirmEndSidebar(true);
+                                    return;
+                                }
+                                setConfirmEndSidebar(false);
+                                setIsEndingSession(true);
+                                const sessionToClear = activeSession;
+                                if (!sessionToClear) {
+                                    setIsEndingSession(false);
+                                    return;
+                                }
 
-                                    try {
-                                        await endActiveClass({
-                                            classroomId: sessionToClear.classroomId,
-                                            sessionDate: sessionToClear.sessionDate,
-                                            sessionType: sessionToClear.sessionType,
-                                            startedAt: sessionToClear.startedAt
-                                        });
-                                        setActiveSession(null);
-                                    } catch (err: any) {
-                                        console.error('Error ending class session from sidebar:', err);
-                                        alert(`Unable to end class: ${err.message || 'Please try again.'}`);
-                                        checkActiveSessionInDB();
-                                    } finally {
-                                        setIsEndingSession(false);
-                                    }
+                                try {
+                                    await endActiveClass({
+                                        classroomId: sessionToClear.classroomId,
+                                        sessionDate: sessionToClear.sessionDate,
+                                        sessionType: sessionToClear.sessionType,
+                                        startedAt: sessionToClear.startedAt
+                                    });
+                                    setActiveSession(null);
+                                } catch (err: any) {
+                                    console.error('Error ending class session from sidebar:', err);
+                                    checkActiveSessionInDB();
+                                } finally {
+                                    setIsEndingSession(false);
                                 }
                             }}
-                            className="flex-1 py-2.5 min-h-[44px] border border-rose-200 hover:bg-rose-50 dark:border-rose-900/30 dark:hover:bg-rose-950/20 text-rose-600 rounded-xl text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-rose-500 outline-none"
+                            className={`flex-1 py-2.5 min-h-[44px] border rounded-xl text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-rose-500 outline-none ${
+                                confirmEndSidebar
+                                    ? 'bg-rose-600 hover:bg-rose-700 border-rose-600 text-white animate-pulse'
+                                    : 'border-rose-200 hover:bg-rose-50 dark:border-rose-900/30 dark:hover:bg-rose-950/20 text-rose-600'
+                            }`}
                         >
                             {isEndingSession ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-600" />
                             ) : (
                                 <span className="material-symbols-outlined text-sm">logout</span>
                             )}
-                            {isEndingSession ? 'Ending...' : 'End Class'}
+                            {isEndingSession ? 'Ending...' : confirmEndSidebar ? 'Confirm End?' : 'End Class'}
                         </button>
                         <Link
                             href={`/teacher-dashboard/classrooms/${activeSession.classroomId}/meeting`}

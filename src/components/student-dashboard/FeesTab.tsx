@@ -28,24 +28,42 @@ export default function FeesTab({ profile, payments, authoritativeFeeStatus, not
 
         async function loadCycleMetrics() {
             try {
-                const { data: csData } = await supabaseAuth
-                    .from('classroom_students')
-                    .select('classroom_id')
-                    .eq('student_id', profile.id);
-
-                const cIds = (csData || []).map((c: any) => c.classroom_id).filter(Boolean);
-
-                const [schedRes, overRes, leaveRes, attRes, holidaysRes] = await Promise.all([
-                    cIds.length > 0
-                        ? supabaseAuth.from('batch_schedules').select('id, classroom_id, day_of_week, start_time, end_time').in('classroom_id', cIds)
-                        : Promise.resolve({ data: [] }),
-                    supabaseAuth.from('session_student_overrides').select('*').eq('student_id', profile.id),
-                    supabaseAuth.from('leave_requests').select('*').eq('student_id', profile.id),
-                    supabaseAuth.from('attendance').select('*').eq('student_id', profile.id),
-                    cIds.length > 0
-                        ? supabaseAuth.from('classroom_holidays').select('id, classroom_id, holiday_date, holiday_type, alternative_date, reason, status').in('classroom_id', cIds).eq('status', 'active')
-                        : Promise.resolve({ data: [] })
+                // Run student-scoped queries in parallel with classroom_students (eliminates sequential waterfall)
+                const [csRes, overRes, leaveRes, attRes] = await Promise.all([
+                    supabaseAuth
+                        .from('classroom_students')
+                        .select('classroom_id')
+                        .eq('student_id', profile.id),
+                    supabaseAuth
+                        .from('session_student_overrides')
+                        .select('id, student_id, target_classroom_id, override_date, reason')
+                        .eq('student_id', profile.id),
+                    supabaseAuth
+                        .from('leave_requests')
+                        .select('id, student_id, classroom_id, class_date, status')
+                        .eq('student_id', profile.id)
+                        .eq('status', 'approved'),
+                    supabaseAuth
+                        .from('attendance')
+                        .select('id, student_id, classroom_id, date, status, on_behalf_of_date')
+                        .eq('student_id', profile.id)
                 ]);
+
+                const cIds = (csRes.data || []).map((c: any) => c.classroom_id).filter(Boolean);
+
+                const [schedRes, holidaysRes] = cIds.length > 0
+                    ? await Promise.all([
+                        supabaseAuth
+                            .from('batch_schedules')
+                            .select('id, classroom_id, day_of_week, start_time, end_time')
+                            .in('classroom_id', cIds),
+                        supabaseAuth
+                            .from('classroom_holidays')
+                            .select('id, classroom_id, holiday_date, holiday_type, alternative_date, reason, status')
+                            .in('classroom_id', cIds)
+                            .eq('status', 'active')
+                    ])
+                    : [{ data: [] }, { data: [] }];
 
                 if (!isMounted) return;
 
@@ -64,7 +82,8 @@ export default function FeesTab({ profile, payments, authoritativeFeeStatus, not
                         id: a.id,
                         session_date: a.date,
                         status: a.status,
-                        classroom_id: a.classroom_id
+                        classroom_id: a.classroom_id,
+                        on_behalf_of_date: a.on_behalf_of_date
                     })),
                     batchSchedules: (schedRes.data || []) as any,
                     overrides: (overRes.data || []) as any,
@@ -90,8 +109,11 @@ export default function FeesTab({ profile, payments, authoritativeFeeStatus, not
             : (profile?.fees_classes_paid ?? 0);
     const monthlyFee = profile?.fees_amount || 0;
     
-    // Sort payments by date descending
-    const sortedPayments = [...payments].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    // Sort payments by date descending (memoized)
+    const sortedPayments = React.useMemo(
+        () => [...payments].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()),
+        [payments]
+    );
 
     // Combine notifications and messages related to fee reminders
     const feeReminders = React.useMemo(() => {
