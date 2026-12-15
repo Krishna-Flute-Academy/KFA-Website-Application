@@ -2062,15 +2062,23 @@ export default function StudentProfilePage() {
                                                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Next Fees Due Date</p>
                                                 <p className="font-bold text-slate-700">
                                                     {(() => {
-                                                        if (studentInfo.fees_basis === 'monthly' && studentInfo.fees_collection_date) {
-                                                            const feeStatus = getStudentFeeStatus(
-                                                                studentInfo.fees_basis,
-                                                                Number(studentInfo.fees_collection_date),
-                                                                payments
-                                                            );
-                                                            return feeStatus ? feeStatus.formattedDueDate : 'N/A';
+                                                        if (!studentInfo.fees_amount || studentInfo.fees_amount <= 0) {
+                                                            return <span className="text-slate-400 italic font-medium text-xs">Setup Required</span>;
                                                         }
-                                                        return 'N/A';
+                                                        const remCredits = feeMetrics !== null
+                                                            ? (feeMetrics.creditsRemaining ?? feeMetrics.classesAvailable)
+                                                            : (studentInfo.fees_classes_paid ?? 0);
+                                                        if (remCredits > 0) {
+                                                            return (
+                                                                <span className="text-emerald-700 font-semibold">
+                                                                    {remCredits === 1 ? 'After 1 class' : `After ${remCredits} classes`}
+                                                                </span>
+                                                            );
+                                                        }
+                                                        if (remCredits === 0) {
+                                                            return <span className="text-amber-600 font-bold">Fee Due</span>;
+                                                        }
+                                                        return <span className="text-rose-600 font-bold">Payment Overdue</span>;
                                                     })()}
                                                 </p>
                                             </div>
@@ -2101,57 +2109,56 @@ export default function StudentProfilePage() {
                                                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Fees Status</p>
                                                 <div>
                                                     {(() => {
-                                                        const classesCompleted = feeMetrics
-                                                            ? feeMetrics.classesAvailable <= 0
-                                                            : (studentInfo.fees_classes_paid ?? 0) <= 0;
-
-                                                        if (studentInfo.fees_basis === 'monthly' && studentInfo.fees_collection_date) {
-                                                            const feeStatus = getStudentFeeStatus(
-                                                                studentInfo.fees_basis,
-                                                                Number(studentInfo.fees_collection_date),
-                                                                payments
+                                                        const hasPendingReview = payments.some((p: any) => p.status === 'pending_approval');
+                                                        if (hasPendingReview) {
+                                                            return (
+                                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-blue-50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-900/30 uppercase tracking-wider">
+                                                                    Pending Review
+                                                                </span>
                                                             );
-                                                            const isOverdue = feeStatus?.status === 'overdue';
-                                                            const isDue = feeStatus?.status === 'due';
+                                                        }
 
-                                                            if (isOverdue && classesCompleted) {
+                                                        if (feeMetrics?.financialState) {
+                                                            if (feeMetrics.financialState === 'PAYMENT_OVERDUE') {
                                                                 return (
                                                                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-rose-50 dark:bg-rose-950/20 text-rose-700 dark:text-rose-450 border border-rose-100 dark:border-rose-900/30 uppercase tracking-wider">
                                                                         Overdue
-                                                                    </span>
-                                                                );
-                                                            } else if (classesCompleted) {
-                                                                return (
-                                                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/30 uppercase tracking-wider">
-                                                                        Completed / Due
-                                                                    </span>
-                                                                );
-                                                            } else if (isOverdue) {
-                                                                return (
-                                                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-rose-50 dark:bg-rose-950/20 text-rose-700 dark:text-rose-450 border border-rose-100 dark:border-rose-900/30 uppercase tracking-wider">
-                                                                        Overdue
-                                                                    </span>
-                                                                );
-                                                            } else if (isDue) {
-                                                                return (
-                                                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/30 uppercase tracking-wider">
-                                                                        Due Today
-                                                                    </span>
-                                                                );
-                                                            } else {
-                                                                return (
-                                                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-450 border border-emerald-100 dark:border-emerald-900/30 uppercase tracking-wider">
-                                                                        Paid & Active
                                                                     </span>
                                                                 );
                                                             }
+                                                            if (feeMetrics.financialState === 'FEE_DUE') {
+                                                                return (
+                                                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/30 uppercase tracking-wider">
+                                                                        Fee Due
+                                                                    </span>
+                                                                );
+                                                            }
+                                                            return (
+                                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-450 border border-emerald-100 dark:border-emerald-900/30 uppercase tracking-wider">
+                                                                    Paid & Active
+                                                                </span>
+                                                            );
                                                         }
 
-                                                        return classesCompleted ? (
-                                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/30 uppercase tracking-wider">
-                                                                Completed / Due
-                                                            </span>
-                                                        ) : (
+                                                        const remCredits = feeMetrics !== null
+                                                            ? (feeMetrics.creditsRemaining ?? feeMetrics.classesAvailable)
+                                                            : (studentInfo.fees_classes_paid ?? 0);
+
+                                                        if (remCredits < 0) {
+                                                            return (
+                                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-rose-50 dark:bg-rose-950/20 text-rose-700 dark:text-rose-450 border border-rose-100 dark:border-rose-900/30 uppercase tracking-wider">
+                                                                    Overdue
+                                                                </span>
+                                                            );
+                                                        }
+                                                        if (remCredits === 0) {
+                                                            return (
+                                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/30 uppercase tracking-wider">
+                                                                    Fee Due
+                                                                </span>
+                                                            );
+                                                        }
+                                                        return (
                                                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-450 border border-emerald-100 dark:border-emerald-900/30 uppercase tracking-wider">
                                                                 Paid & Active
                                                             </span>
