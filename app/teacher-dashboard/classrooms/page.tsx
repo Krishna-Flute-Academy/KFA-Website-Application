@@ -7,6 +7,7 @@ import { Loader2, Plus, Users, Clock, ArrowRight, Lightbulb, Video, Search, Chev
 import Link from 'next/link';
 import TeacherSidebar from '../../../src/components/TeacherSidebar';
 import TeacherHeader from '../../../src/components/TeacherHeader';
+import StudentProfilePopupModal from '../../../src/components/teacher-dashboard/students/StudentProfilePopupModal';
 import { fetchAcademyTeachers } from '../../../src/lib/teachers';
 import { isStudentOperationallyActive } from '../../../src/lib/student-lifecycle';
 import { startActiveClass, endActiveClass } from '../../../src/lib/class-session-lifecycle';
@@ -185,6 +186,10 @@ export default function ClassroomsPage() {
     const [formatFilter, setFormatFilter] = useState<'all' | 'online' | 'offline'>('all');
     const [showFilterDropdown, setShowFilterDropdown] = useState(false);
     const [classroomHolidays, setClassroomHolidays] = useState<any[]>([]);
+    const [todayIncomingByRoom, setTodayIncomingByRoom] = useState<Record<string, { id: string; name: string }[]>>({});
+    const [todayRescheduledOutIds, setTodayRescheduledOutIds] = useState<string[]>([]);
+    const [todayExcusedKeys, setTodayExcusedKeys] = useState<string[]>([]);
+    const [selectedStudentForPopup, setSelectedStudentForPopup] = useState<{ id: string; name: string; batch_name?: string } | null>(null);
     const [mobileActionMenuId, setMobileActionMenuId] = useState<string | null>(null);
 
     useEffect(() => {
@@ -776,11 +781,13 @@ export default function ClassroomsPage() {
             if (!profile) return;
 
             const isAdminUser = profile.role === 'admin';
+            const nowLocal = new Date();
+            const todayLocalStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
             const classroomColumns = 'id, name, description, teacher_id, status, type, is_live, live_session_started_at, live_meeting_link, created_at';
             const tempClassColumns = 'id, title, classroom_id, teacher_id, class_date, start_time, end_time, purpose, credit_treatment, lifecycle_status';
             const holidayColumns = 'id, classroom_id, holiday_date, holiday_type, alternative_date, alternative_start_time, alternative_end_time, reason, status';
 
-            // Stage 1: Fetch teachers, classrooms, temporary classes, holidays (and for admin, ALL rosters & schedules) in ONE parallel round-trip!
+            // Stage 1: Fetch teachers, classrooms, temporary classes, holidays, today's leaves/excused (and for admin, ALL rosters & schedules) in ONE parallel round-trip!
             const teachersReq = fetchAcademyTeachers(supabaseAuth, profile.id);
             const classroomsQuery = supabaseAuth.from('classrooms').select(classroomColumns);
             const roomsReq = isAdminUser ? classroomsQuery : classroomsQuery.eq('teacher_id', profile.id);
@@ -790,6 +797,16 @@ export default function ClassroomsPage() {
                 .from('classroom_holidays')
                 .select(holidayColumns)
                 .eq('status', 'active');
+            const todayApprovedLeavesReq = supabaseAuth
+                .from('leave_requests')
+                .select('student_id, classroom_id')
+                .eq('status', 'approved')
+                .eq('class_date', todayLocalStr);
+            const todayExcusedAttReq = supabaseAuth
+                .from('attendance')
+                .select('student_id, classroom_id')
+                .eq('status', 'excused')
+                .eq('date', todayLocalStr);
 
             let teachersData: any[] | null = null;
             let roomsData: any[] | null = null;
@@ -800,6 +817,8 @@ export default function ClassroomsPage() {
             let permStudentsData: any[] | null = null;
             let tempStudentsData: any[] | null = null;
             let tempOverridesData: any[] | null = null;
+            let todayLeavesData: any[] | null = null;
+            let todayExcusedAttData: any[] | null = null;
 
             if (isAdminUser) {
                 const [
@@ -810,7 +829,9 @@ export default function ClassroomsPage() {
                     schedRes,
                     permRes,
                     tempStuRes,
-                    tempOvRes
+                    tempOvRes,
+                    leavesRes,
+                    excusedRes
                 ] = await Promise.all([
                     teachersReq,
                     roomsReq,
@@ -819,7 +840,9 @@ export default function ClassroomsPage() {
                     supabaseAuth.from('batch_schedules').select('classroom_id, day_of_week, start_time, end_time').order('day_of_week', { ascending: true }).order('start_time', { ascending: true }),
                     supabaseAuth.from('classroom_students').select('classroom_id, student_id, users!student_id(id, name, profile_pic_url, status)'),
                     supabaseAuth.from('temporary_class_students').select('temporary_class_id, student_id, users!student_id(id, name, profile_pic_url, status)'),
-                    supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, users!student_id(id, name, profile_pic_url, status)')
+                    supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, override_date, missed_session_date, booking_status, users!student_id(id, name, profile_pic_url, status)'),
+                    todayApprovedLeavesReq,
+                    todayExcusedAttReq
                 ]);
                 teachersData = tData;
                 roomsData = roomsRes.data;
@@ -830,23 +853,31 @@ export default function ClassroomsPage() {
                 permStudentsData = permRes.data;
                 tempStudentsData = tempStuRes.data;
                 tempOverridesData = tempOvRes.data;
+                todayLeavesData = leavesRes.data;
+                todayExcusedAttData = excusedRes.data;
             } else {
                 const [
                     tData,
                     roomsRes,
                     tempRes,
-                    holRes
+                    holRes,
+                    leavesRes,
+                    excusedRes
                 ] = await Promise.all([
                     teachersReq,
                     roomsReq,
                     tempReq,
-                    holidaysReq
+                    holidaysReq,
+                    todayApprovedLeavesReq,
+                    todayExcusedAttReq
                 ]);
                 teachersData = tData;
                 roomsData = roomsRes.data;
                 roomsError = roomsRes.error;
                 tempRoomsData = tempRes.data;
                 holidaysData = holRes.data;
+                todayLeavesData = leavesRes.data;
+                todayExcusedAttData = excusedRes.data;
             }
 
             const teacherMap: Record<string, string> = {};
@@ -917,8 +948,11 @@ export default function ClassroomsPage() {
                     tempClassIds.length > 0
                         ? supabaseAuth.from('temporary_class_students').select('temporary_class_id, student_id, users!student_id(id, name, profile_pic_url, status)').in('temporary_class_id', tempClassIds)
                         : Promise.resolve({ data: [] }),
-                    tempRoomIds.length > 0
-                        ? supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, users!student_id(id, name, profile_pic_url, status)').in('target_classroom_id', tempRoomIds)
+                    roomIds.length > 0 || tempRoomIds.length > 0
+                        ? supabaseAuth
+                            .from('session_student_overrides')
+                            .select('target_classroom_id, student_id, override_date, missed_session_date, booking_status, users!student_id(id, name, profile_pic_url, status)')
+                            .or(`override_date.eq.${todayLocalStr},missed_session_date.eq.${todayLocalStr}${tempRoomIds.length > 0 ? `,target_classroom_id.in.(${tempRoomIds.join(',')})` : ''}`)
                         : Promise.resolve({ data: [] }),
                     missingRoomTeacherIds.length > 0
                         ? supabaseAuth.from('users').select('id, name, email').in('id', missingRoomTeacherIds)
@@ -936,6 +970,46 @@ export default function ClassroomsPage() {
 
             setRawSchedules(allSchedules || []);
             setClassroomHolidays(holidaysData || []);
+
+            // Build today-only incoming rescheduled students, outgoing rescheduled students, and excused keys
+            const incomingMap: Record<string, { id: string; name: string }[]> = {};
+            const rescheduledOutSet = new Set<string>();
+            (tempOverridesData || []).forEach((ov: any) => {
+                const bStatus = (ov.booking_status || '').toLowerCase();
+                if (bStatus === 'cancelled' || bStatus === 'expired') return;
+                if (ov.users && !isStudentOperationallyActive(ov.users.status)) return;
+
+                const ovDate = ov.override_date ? String(ov.override_date).split('T')[0] : '';
+                const missedDate = ov.missed_session_date ? String(ov.missed_session_date).split('T')[0] : '';
+                const sid = ov.users?.id || ov.student_id;
+
+                if (ovDate === todayLocalStr && ov.target_classroom_id && sid && ov.users?.name) {
+                    if (!incomingMap[ov.target_classroom_id]) incomingMap[ov.target_classroom_id] = [];
+                    if (!incomingMap[ov.target_classroom_id].some(s => s.id === sid)) {
+                        incomingMap[ov.target_classroom_id].push({ id: sid, name: ov.users.name });
+                    }
+                }
+                if (missedDate === todayLocalStr && sid) {
+                    rescheduledOutSet.add(sid);
+                }
+            });
+            setTodayIncomingByRoom(incomingMap);
+            setTodayRescheduledOutIds(Array.from(rescheduledOutSet));
+
+            const excusedSet = new Set<string>();
+            (todayLeavesData || []).forEach((lv: any) => {
+                if (lv.student_id) {
+                    excusedSet.add(lv.student_id);
+                    if (lv.classroom_id) excusedSet.add(`${lv.classroom_id}_${lv.student_id}`);
+                }
+            });
+            (todayExcusedAttData || []).forEach((att: any) => {
+                if (att.student_id) {
+                    excusedSet.add(att.student_id);
+                    if (att.classroom_id) excusedSet.add(`${att.classroom_id}_${att.student_id}`);
+                }
+            });
+            setTodayExcusedKeys(Array.from(excusedSet));
 
             const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
             const scheduleMap: Record<string, string> = {};
@@ -1083,12 +1157,24 @@ export default function ClassroomsPage() {
         if (classrooms.length === 0 && tempClassrooms.length === 0) return;
         const timer = setTimeout(() => {
             try {
-                const cacheData = { classrooms, tempClassrooms, rawSchedules, classroomHolidays, teacherProfile };
+                const nowLocal = new Date();
+                const todayLocalStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+                const cacheData = {
+                    classrooms,
+                    tempClassrooms,
+                    rawSchedules,
+                    classroomHolidays,
+                    teacherProfile,
+                    todayDateStr: todayLocalStr,
+                    todayIncomingByRoom,
+                    todayRescheduledOutIds,
+                    todayExcusedKeys
+                };
                 localStorage.setItem('kfa_classrooms_cache', JSON.stringify(cacheData));
             } catch (e) { console.error('Classrooms cache save error:', e); }
         }, 300);
         return () => clearTimeout(timer);
-    }, [classrooms, tempClassrooms, rawSchedules, classroomHolidays, teacherProfile]);
+    }, [classrooms, tempClassrooms, rawSchedules, classroomHolidays, teacherProfile, todayIncomingByRoom, todayRescheduledOutIds, todayExcusedKeys]);
 
     useEffect(() => {
         let hasCachedData = false;
@@ -1105,6 +1191,13 @@ export default function ClassroomsPage() {
                 if (data.rawSchedules) setRawSchedules(data.rawSchedules);
                 if (Array.isArray(data.classroomHolidays)) setClassroomHolidays(data.classroomHolidays);
                 if (data.teacherProfile) setTeacherProfile(data.teacherProfile);
+                const nowLocal = new Date();
+                const todayLocalStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+                if (data.todayDateStr === todayLocalStr) {
+                    if (data.todayIncomingByRoom) setTodayIncomingByRoom(data.todayIncomingByRoom);
+                    if (Array.isArray(data.todayRescheduledOutIds)) setTodayRescheduledOutIds(data.todayRescheduledOutIds);
+                    if (Array.isArray(data.todayExcusedKeys)) setTodayExcusedKeys(data.todayExcusedKeys);
+                }
                 setLoading(false);
                 hasCachedData = true;
             }
@@ -2112,20 +2205,75 @@ export default function ClassroomsPage() {
                                                             </div>
                                                             <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-col gap-0.5">
                                                                 <div className="flex flex-wrap items-center gap-1">
-                                                                    {((room as any).students || []).length > 0 ? (
-                                                                        <>
-                                                                            {((room as any).students || []).slice(0, 2).map((st: any) => (
-                                                                                <span key={st.id} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-950 border border-amber-200/60 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-900/50">
-                                                                                    {st.name}
-                                                                                </span>
-                                                                            ))}
-                                                                            {((room as any).students || []).length > 2 && (
-                                                                                <span className="text-[9px] font-black text-slate-400">+{((room as any).students || []).length - 2} more</span>
-                                                                            )}
-                                                                        </>
-                                                                    ) : (
-                                                                        <span className="italic text-slate-400">No students enrolled</span>
-                                                                    )}
+                                                                    {(() => {
+                                                                        const regularStudents = (room as any).students || [];
+                                                                        const roomKey = room.type === 'permanent' ? room.id : (room.classroom_id || room.id);
+                                                                        const isTodayTab = activeView === 'today';
+                                                                        const regularIds = new Set(regularStudents.map((s: any) => s.id));
+                                                                        const incomingToday = isTodayTab
+                                                                            ? (todayIncomingByRoom[roomKey] || []).filter(s => !regularIds.has(s.id))
+                                                                            : [];
+
+                                                                        if (regularStudents.length === 0 && incomingToday.length === 0) {
+                                                                            return <span className="italic text-slate-400">No students enrolled</span>;
+                                                                        }
+
+                                                                        return (
+                                                                            <>
+                                                                                {regularStudents.map((st: any) => {
+                                                                                    const isExcused = isTodayTab && (todayExcusedKeys.includes(`${roomKey}_${st.id}`) || todayExcusedKeys.includes(st.id));
+                                                                                    const isRescheduledOut = isTodayTab && todayRescheduledOutIds.includes(st.id);
+                                                                                    const isAbsentToday = isExcused || isRescheduledOut;
+                                                                                    const tooltip = isExcused
+                                                                                        ? `${st.name} — Excused today (click for profile)`
+                                                                                        : isRescheduledOut
+                                                                                        ? `${st.name} — Rescheduled to another class today (click for profile)`
+                                                                                        : `View ${st.name}'s profile`;
+
+                                                                                    return (
+                                                                                        <button
+                                                                                            key={st.id}
+                                                                                            type="button"
+                                                                                            onClick={(e) => {
+                                                                                                e.stopPropagation();
+                                                                                                setSelectedStudentForPopup({
+                                                                                                    id: st.id,
+                                                                                                    name: st.name,
+                                                                                                    batch_name: room.name
+                                                                                                });
+                                                                                            }}
+                                                                                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-all cursor-pointer ${
+                                                                                                isAbsentToday
+                                                                                                    ? 'opacity-45 blur-[0.45px] hover:blur-0 hover:opacity-80 line-through decoration-slate-400/70 bg-slate-100/70 text-slate-500 border-slate-200/70 dark:bg-slate-800/50 dark:text-slate-400 dark:border-slate-700/60'
+                                                                                                    : 'bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-800 border-slate-200/80 hover:border-amber-300 dark:bg-slate-800 dark:hover:bg-amber-950/30 dark:text-slate-200 dark:hover:text-[#ecb613] dark:border-slate-700'
+                                                                                            }`}
+                                                                                            title={tooltip}
+                                                                                        >
+                                                                                            {st.name}
+                                                                                        </button>
+                                                                                    );
+                                                                                })}
+                                                                                {incomingToday.map((st: any) => (
+                                                                                    <button
+                                                                                        key={`in_${st.id}`}
+                                                                                        type="button"
+                                                                                        onClick={(e) => {
+                                                                                            e.stopPropagation();
+                                                                                            setSelectedStudentForPopup({
+                                                                                                id: st.id,
+                                                                                                name: st.name,
+                                                                                                batch_name: room.name
+                                                                                            });
+                                                                                        }}
+                                                                                        className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/50 dark:text-indigo-300 dark:border-indigo-800/60 transition-colors cursor-pointer"
+                                                                                        title={`${st.name} — Rescheduled / Makeup into this class today (click for profile)`}
+                                                                                    >
+                                                                                        {st.name}
+                                                                                    </button>
+                                                                                ))}
+                                                                            </>
+                                                                        );
+                                                                    })()}
                                                                 </div>
                                                                 <span className="text-[9px] text-slate-400 font-semibold">{room.student_count} Enrolled • {room.schedule || 'No schedule'}</span>
                                                             </div>
@@ -2260,7 +2408,7 @@ export default function ClassroomsPage() {
                                     <table className="w-full text-left border-collapse min-w-[980px]">
                                         <thead>
                                             <tr className="bg-slate-100/50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
-                                                <th className="px-5 py-4 w-12 text-center">
+                                                <th className="px-4 py-3 w-10 text-center">
                                                     {teacherProfile?.role === 'admin' && (
                                                         <input 
                                                             type="checkbox"
@@ -2276,11 +2424,11 @@ export default function ClassroomsPage() {
                                                         />
                                                     )}
                                                 </th>
-                                                <th className="px-5 py-4 text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider min-w-[220px]">Class Name</th>
-                                                <th className="px-5 py-4 text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider w-[180px]">Enrollment</th>
-                                                <th className="px-5 py-4 text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider min-w-[160px]">Schedule</th>
-                                                <th className="px-5 py-4 text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider w-[110px]">Type</th>
-                                                <th className="px-5 py-4 text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right w-[180px] min-w-[160px]">Actions</th>
+                                                <th className="px-4 py-3 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider min-w-[220px]">Class Name</th>
+                                                <th className="px-4 py-3 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider min-w-[280px]">Students Roster</th>
+                                                <th className="px-4 py-3 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">Schedule</th>
+                                                <th className="px-4 py-3 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider w-[95px]">Type</th>
+                                                <th className="px-4 py-3 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right whitespace-nowrap">Actions</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
@@ -2328,7 +2476,7 @@ export default function ClassroomsPage() {
                                                                 : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 even:bg-slate-50/30 dark:even:bg-slate-800/20'
                                                         }`}
                                                     >
-                                                        <td className="px-6 py-6 w-12 text-center">
+                                                        <td className="px-4 py-3 w-10 text-center">
                                                             {teacherProfile?.role === 'admin' && (
                                                                 <input 
                                                                     type="checkbox"
@@ -2345,161 +2493,179 @@ export default function ClassroomsPage() {
                                                                 />
                                                             )}
                                                         </td>
-                                                        <td className="px-6 py-6">
-                                                            <div className="flex items-center gap-4">
-                                                                <div className={`w-10 h-10 rounded-lg ${isDisabled ? 'bg-slate-200/50 dark:bg-slate-800 text-slate-400 dark:text-slate-550' : styleConfig.bg} flex items-center justify-center ${isDisabled ? '' : styleConfig.text}`}>
-                                                                    <IconComponent className="size-5" />
+                                                        <td className="px-4 py-3">
+                                                            <div className="flex items-center gap-3">
+                                                                <div className={`w-8 h-8 rounded-lg shrink-0 ${isDisabled ? 'bg-slate-200/50 dark:bg-slate-800 text-slate-400 dark:text-slate-550' : styleConfig.bg} flex items-center justify-center ${isDisabled ? '' : styleConfig.text}`}>
+                                                                    <IconComponent className="size-4" />
                                                                 </div>
-                                                                <div>
+                                                                <div className="min-w-0">
                                                                     <div className="flex items-center gap-2 flex-wrap">
                                                                         <Link 
                                                                             href={roomDetailUrl} 
                                                                             onClick={(e) => e.stopPropagation()} 
-                                                                            className="font-bold text-slate-900 dark:text-white group-hover:text-[#ecb613] transition-colors"
+                                                                            className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-[#ecb613] transition-colors"
                                                                         >
                                                                             {room.name}
                                                                         </Link>
                                                                         {room.type === 'temporary' ? (
-                                                                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-amber-100 text-amber-800 dark:bg-amber-955/20 dark:text-amber-400 tracking-wider">
-                                                                                ⚡ Special Session
+                                                                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-amber-100 text-amber-800 dark:bg-amber-950/30 dark:text-amber-400 tracking-wider">
+                                                                                Special
                                                                             </span>
                                                                         ) : (
-                                                                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-100 text-emerald-800 dark:bg-emerald-955/20 dark:text-emerald-405 tracking-wider">
-                                                                                👥 Permanent
+                                                                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-purple-50 text-purple-700 dark:bg-purple-950/30 dark:text-purple-300 tracking-wider">
+                                                                                Permanent
                                                                             </span>
                                                                         )}
                                                                         {isInactive && (
-                                                                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-rose-100 text-rose-800 dark:bg-rose-950/20 dark:text-rose-450 tracking-wider">
-                                                                                🚫 Inactive
+                                                                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-rose-100 text-rose-800 dark:bg-rose-950/20 dark:text-rose-400 tracking-wider">
+                                                                                Inactive
                                                                             </span>
                                                                         )}
                                                                         {isArchived && (
-                                                                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-slate-205 text-slate-700 dark:bg-slate-800 dark:text-slate-400 tracking-wider">
-                                                                                📦 Archived
+                                                                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-400 tracking-wider">
+                                                                                Archived
                                                                             </span>
                                                                         )}
                                                                     </div>
-                                                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                                                                        ID: {room.id.substring(0, 8).toUpperCase()}
-                                                                        {(room as any).teacher?.name && ` • Instructor: ${(room as any).teacher.name}`}
-                                                                    </p>
+                                                                    {(room as any).teacher?.name && (
+                                                                        <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                                                                            Instructor: {(room as any).teacher.name}
+                                                                        </p>
+                                                                    )}
                                                                 </div>
                                                             </div>
                                                         </td>
-                                                         <td className="px-6 py-6">
-                                                             {(() => {
-                                                                 const enrolledStudents = (room as any).students || [];
-                                                                 const count = room.student_count || enrolledStudents.length;
+                                                        <td className="px-4 py-3">
+                                                            {(() => {
+                                                                const enrolledStudents = (room as any).students || [];
+                                                                const roomKey = room.type === 'permanent' ? room.id : (room.classroom_id || room.id);
+                                                                const isTodayTab = activeView === 'today';
+                                                                const regularIds = new Set(enrolledStudents.map((s: any) => s.id));
+                                                                const incomingToday = isTodayTab
+                                                                    ? (todayIncomingByRoom[roomKey] || []).filter(s => !regularIds.has(s.id))
+                                                                    : [];
 
-                                                                 if (count === 0) {
-                                                                     return (
-                                                                         <div className="flex items-center gap-2">
-                                                                             <span className="w-2 h-2 rounded-full bg-slate-300 dark:bg-slate-700"></span>
-                                                                             <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 italic">No students enrolled</span>
-                                                                         </div>
-                                                                     );
-                                                                 }
+                                                                if (enrolledStudents.length === 0 && incomingToday.length === 0) {
+                                                                    return (
+                                                                        <span className="text-xs font-medium text-slate-400 dark:text-slate-500 italic">
+                                                                            No students
+                                                                        </span>
+                                                                    );
+                                                                }
 
-                                                                 return (
-                                                                     <div className="flex flex-col gap-1.5 max-w-[280px]">
-                                                                         <div className="flex flex-wrap items-center gap-1.5">
-                                                                             {enrolledStudents.slice(0, 3).map((st: any) => {
-                                                                                 const initials = st.name ? st.name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase() : 'S';
-                                                                                 return (
-                                                                                     <span 
-                                                                                         key={st.id} 
-                                                                                         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-50 text-amber-950 border border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-900/50 shadow-xs transition-all hover:scale-105"
-                                                                                         title={st.name}
-                                                                                     >
-                                                                                         {st.profile_pic_url ? (
-                                                                                             <img src={st.profile_pic_url} alt={st.name} className="w-4 h-4 rounded-full object-cover shrink-0" />
-                                                                                         ) : (
-                                                                                             <span className="w-4 h-4 rounded-full bg-[#ecb613] text-slate-900 font-black flex items-center justify-center text-[9px] shrink-0">
-                                                                                                 {initials}
-                                                                                             </span>
-                                                                                         )}
-                                                                                         <span className="truncate max-w-[130px]">{st.name}</span>
-                                                                                     </span>
-                                                                                 );
-                                                                             })}
-                                                                             {enrolledStudents.length > 3 && (
-                                                                                 <span 
-                                                                                     className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 cursor-help"
-                                                                                     title={enrolledStudents.slice(3).map((s: any) => s.name).join(', ')}
-                                                                                 >
-                                                                                     +{enrolledStudents.length - 3} more
-                                                                                 </span>
-                                                                             )}
-                                                                         </div>
-                                                                         <span className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                                                                             {count} Enrolled Student{count !== 1 ? 's' : ''}
-                                                                         </span>
-                                                                     </div>
-                                                                 );
-                                                             })()}
-                                                         </td>
-                                                        <td className="px-6 py-6">
-                                                             {activeView === 'today' ? (
-                                                                 <div className="flex flex-col bg-slate-50 dark:bg-slate-805/60 p-2 rounded-lg border border-slate-100 dark:border-slate-800 min-w-[150px] text-left">
-                                                                     <span className="text-[10px] font-black text-emerald-605 dark:text-emerald-400 uppercase tracking-wide">Today</span>
-                                                                     <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200 mt-0.5">
-                                                                         {room.start_time ? formatTime12hr(room.start_time.slice(0, 5)) : ''} - {room.end_time ? formatTime12hr(room.end_time.slice(0, 5)) : ''}
-                                                                     </span>
-                                                                     <span className="text-[9px] font-bold text-slate-400 dark:text-slate-550 mt-0.5">
-                                                                         Duration: {room.start_time && room.end_time ? calculateDuration(room.start_time, room.end_time) : ''}
-                                                                     </span>
-                                                                 </div>
-                                                             ) : room.type === 'temporary' ? (
-                                                                 <div className="flex flex-col bg-slate-50 dark:bg-slate-805/60 p-2 rounded-lg border border-slate-100 dark:border-slate-800 min-w-[150px] text-left">
-                                                                     <span className="text-[10px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-wide">
-                                                                         {(() => {
-                                                                             const parsed = parseClassDate(room.class_date);
-                                                                             return parsed ? parsed.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : 'Invalid Date';
-                                                                         })()}
-                                                                     </span>
-                                                                     <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200 mt-0.5">
-                                                                         {room.start_time ? formatTime12hr(room.start_time.slice(0, 5)) : ''} - {room.end_time ? formatTime12hr(room.end_time.slice(0, 5)) : ''}
-                                                                     </span>
-                                                                     <span className="text-[9px] font-bold text-slate-400 dark:text-slate-550 mt-0.5">
-                                                                         Duration: {room.start_time && room.end_time ? calculateDuration(room.start_time, room.end_time) : ''}
-                                                                     </span>
-                                                                 </div>
-                                                             ) : (
-                                                                 <div className="flex flex-col gap-1.5 min-w-[150px]">
-                                                                     {rawSchedules.filter(s => s.classroom_id === room.id).sort((a, b) => a.day_of_week - b.day_of_week || a.start_time.localeCompare(b.start_time)).map((sched, sIdx) => {
-                                                                         const dayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][sched.day_of_week];
-                                                                         const start = formatTime12hr(sched.start_time.slice(0, 5));
-                                                                         const end = formatTime12hr(sched.end_time.slice(0, 5));
-                                                                         const duration = calculateDuration(sched.start_time, sched.end_time);
-                                                                         return (
-                                                                             <div key={sIdx} className="flex flex-col bg-slate-50 dark:bg-slate-805/60 p-2 rounded-lg border border-slate-100 dark:border-slate-800 text-left">
-                                                                                 <span className="text-[10px] font-black text-[#b45309] dark:text-[#ecb613] uppercase tracking-wide">{dayName}</span>
-                                                                                 <span className="text-xs font-extrabold text-slate-705 dark:text-slate-200 mt-0.5">{start} - {end}</span>
-                                                                                 <span className="text-[9px] font-bold text-slate-400 dark:text-slate-550 mt-0.5">Duration: {duration}</span>
-                                                                             </div>
-                                                                         );
-                                                                     })}
-                                                                     {rawSchedules.filter(s => s.classroom_id === room.id).length === 0 && (
-                                                                         <span className="text-slate-400 dark:text-slate-600 text-xs font-semibold">No schedule set</span>
-                                                                     )}
-                                                                 </div>
-                                                             )}
+                                                                return (
+                                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                                        {enrolledStudents.map((st: any) => {
+                                                                            const isExcused = isTodayTab && (todayExcusedKeys.includes(`${roomKey}_${st.id}`) || todayExcusedKeys.includes(st.id));
+                                                                            const isRescheduledOut = isTodayTab && todayRescheduledOutIds.includes(st.id);
+                                                                            const isAbsentToday = isExcused || isRescheduledOut;
+                                                                            const tooltip = isExcused
+                                                                                ? `${st.name} — Excused today (click for profile)`
+                                                                                : isRescheduledOut
+                                                                                ? `${st.name} — Rescheduled to another class today (click for profile)`
+                                                                                : `View ${st.name}'s profile`;
+
+                                                                            return (
+                                                                                <button
+                                                                                    key={st.id}
+                                                                                    type="button"
+                                                                                    onClick={(e) => {
+                                                                                        e.stopPropagation();
+                                                                                        setSelectedStudentForPopup({
+                                                                                            id: st.id,
+                                                                                            name: st.name,
+                                                                                            batch_name: room.name
+                                                                                        });
+                                                                                    }}
+                                                                                    className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold border transition-all whitespace-nowrap cursor-pointer ${
+                                                                                        isAbsentToday
+                                                                                            ? 'opacity-45 blur-[0.45px] hover:blur-0 hover:opacity-80 line-through decoration-slate-400/70 bg-slate-100/70 text-slate-500 border-slate-200/70 dark:bg-slate-800/50 dark:text-slate-400 dark:border-slate-700/60'
+                                                                                            : 'bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-800 border-slate-200/80 hover:border-amber-300 dark:bg-slate-800 dark:hover:bg-amber-950/30 dark:text-slate-200 dark:hover:text-[#ecb613] dark:border-slate-700'
+                                                                                    }`}
+                                                                                    title={tooltip}
+                                                                                >
+                                                                                    {st.name}
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                        {incomingToday.map((st: any) => (
+                                                                            <button
+                                                                                key={`in_${st.id}`}
+                                                                                type="button"
+                                                                                onClick={(e) => {
+                                                                                    e.stopPropagation();
+                                                                                    setSelectedStudentForPopup({
+                                                                                        id: st.id,
+                                                                                        name: st.name,
+                                                                                        batch_name: room.name
+                                                                                    });
+                                                                                }}
+                                                                                className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/50 dark:text-indigo-300 dark:border-indigo-800/60 transition-colors whitespace-nowrap cursor-pointer"
+                                                                                title={`${st.name} — Rescheduled / Makeup into this class today (click for profile)`}
+                                                                            >
+                                                                                {st.name}
+                                                                            </button>
+                                                                        ))}
+                                                                    </div>
+                                                                );
+                                                            })()}
                                                         </td>
-                                                        <td className="px-6 py-6">
+                                                        <td className="px-4 py-3 whitespace-nowrap">
+                                                            {activeView === 'today' ? (
+                                                                <div className="flex flex-col text-left">
+                                                                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                                                                        {room.start_time ? formatTime12hr(room.start_time.slice(0, 5)) : ''} - {room.end_time ? formatTime12hr(room.end_time.slice(0, 5)) : ''}
+                                                                    </span>
+                                                                    <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                                                        Today {room.start_time && room.end_time ? `• ${calculateDuration(room.start_time, room.end_time)}` : ''}
+                                                                    </span>
+                                                                </div>
+                                                            ) : room.type === 'temporary' ? (
+                                                                <div className="flex flex-col text-left">
+                                                                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                                                                        {room.start_time ? formatTime12hr(room.start_time.slice(0, 5)) : ''} - {room.end_time ? formatTime12hr(room.end_time.slice(0, 5)) : ''}
+                                                                    </span>
+                                                                    <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                                                                        {(() => {
+                                                                            const parsed = parseClassDate(room.class_date);
+                                                                            return parsed ? parsed.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : 'Invalid Date';
+                                                                        })()}
+                                                                    </span>
+                                                                </div>
+                                                            ) : (
+                                                                <div className="flex flex-col gap-0.5 text-left">
+                                                                    {rawSchedules.filter(s => s.classroom_id === room.id).sort((a, b) => a.day_of_week - b.day_of_week || a.start_time.localeCompare(b.start_time)).map((sched, sIdx) => {
+                                                                        const dayName = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][sched.day_of_week];
+                                                                        const start = formatTime12hr(sched.start_time.slice(0, 5));
+                                                                        const end = formatTime12hr(sched.end_time.slice(0, 5));
+                                                                        return (
+                                                                            <div key={sIdx} className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                                                                                <span className="text-[10px] font-black uppercase text-amber-700 dark:text-[#ecb613] mr-1.5">{dayName}</span>
+                                                                                <span>{start} - {end}</span>
+                                                                            </div>
+                                                                        );
+                                                                    })}
+                                                                    {rawSchedules.filter(s => s.classroom_id === room.id).length === 0 && (
+                                                                        <span className="text-slate-400 dark:text-slate-600 text-xs font-medium">No schedule</span>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-4 py-3 whitespace-nowrap">
                                                             {isOnline ? (
-                                                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-105 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
+                                                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200/70 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800/40">
                                                                     <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
                                                                     Online
                                                                 </span>
                                                             ) : (
-                                                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+                                                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-900/30 dark:text-emerald-400 dark:border-emerald-800/40">
                                                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                                                                     Offline
                                                                 </span>
                                                             )}
                                                         </td>
-                                                        <td className="px-5 py-5 text-right w-[180px] min-w-[160px]" onClick={(e) => e.stopPropagation()}>
-                                                            <div className="flex items-center justify-end gap-2">
+                                                        <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                                                            <div className="flex items-center justify-end gap-1.5">
                                                                 {isOngoing ? (
                                                                     <button
                                                                         type="button"
@@ -2508,7 +2674,7 @@ export default function ClassroomsPage() {
                                                                             handleEndClassSession(room);
                                                                         }}
                                                                         disabled={endingSessionId === room.id || startingClassroomId === room.id}
-                                                                        className="px-3.5 sm:px-4 h-9 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg transition-colors shadow-xs flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                                                                        className="px-3 h-8 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg transition-colors shadow-xs flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
                                                                         title="Stop / End Live Class Session"
                                                                     >
                                                                         {endingSessionId === room.id ? (
@@ -2531,7 +2697,7 @@ export default function ClassroomsPage() {
                                                                             handleStartClassSession(room);
                                                                         }}
                                                                         disabled={isDisabled || startingClassroomId === room.id || endingSessionId === room.id}
-                                                                        className={`px-3.5 sm:px-4 h-9 text-xs font-bold rounded-lg transition-colors shadow-xs flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer ${
+                                                                        className={`px-3 h-8 text-xs font-bold rounded-lg transition-colors shadow-xs flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer ${
                                                                             isDisabled
                                                                                 ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'
                                                                                 : 'bg-emerald-600 hover:bg-emerald-700 text-white'
@@ -2557,10 +2723,10 @@ export default function ClassroomsPage() {
                                                                         <button
                                                                             type="button"
                                                                             disabled
-                                                                            className="w-9 h-9 border border-slate-200 dark:border-slate-800 bg-slate-100/50 dark:bg-slate-800/40 text-slate-350 dark:text-slate-600 rounded-lg flex items-center justify-center shrink-0 cursor-not-allowed opacity-30"
+                                                                            className="w-8 h-8 border border-slate-200 dark:border-slate-800 bg-slate-100/50 dark:bg-slate-800/40 text-slate-350 dark:text-slate-600 rounded-lg flex items-center justify-center shrink-0 cursor-not-allowed opacity-30"
                                                                             title="Cannot delete an active classroom"
                                                                         >
-                                                                            <Trash2 className="size-4" />
+                                                                            <Trash2 className="size-3.5" />
                                                                         </button>
                                                                     ) : (
                                                                         <button
@@ -2925,6 +3091,11 @@ export default function ClassroomsPage() {
                     </div>
                 </div>
             )}
+            <StudentProfilePopupModal
+                isOpen={Boolean(selectedStudentForPopup)}
+                onClose={() => setSelectedStudentForPopup(null)}
+                student={selectedStudentForPopup}
+            />
             </main>
         </div>
     );
