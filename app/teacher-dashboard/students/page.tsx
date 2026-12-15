@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { sortClassroomsByDayAndTime } from '../../../src/lib/classroomSort';
 import { getStudentStatusBadge } from '../../../src/lib/student-lifecycle';
 import { fetchAcademyTeachers } from '../../../src/lib/teachers';
+import { sortClassroomsChronologically } from '../../../src/lib/classroom-sort';
 import { PauseLearningModal } from '../../../src/components/teacher-dashboard/students/PauseLearningModal';
 import { ResumeLearningModal } from '../../../src/components/teacher-dashboard/students/ResumeLearningModal';
 import { StudentActionMenu } from '../../../src/components/teacher-dashboard/students/StudentActionMenu';
@@ -625,7 +626,7 @@ export default function StudentDirectory() {
             if (cached) {
                 const data = JSON.parse(cached);
                 if (data.students) setStudents(data.students);
-                if (data.classrooms) setClassrooms(data.classrooms);
+                if (data.classrooms) setClassrooms(sortClassroomsChronologically(data.classrooms));
                 if (data.teachers) setTeachers(data.teachers);
                 if (data.stats) setStats(data.stats);
                 if (data.unassignedStudents) setUnassignedStudents(data.unassignedStudents);
@@ -783,7 +784,7 @@ export default function StudentDirectory() {
                     allSpotlights = spotRes.data;
                 }
 
-                if (rooms) setClassrooms(rooms);
+                if (rooms) setClassrooms(sortClassroomsChronologically(rooms));
 
                 const teacherMap = new Map<string, string>();
                 if (teachersData) {

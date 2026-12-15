@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseAuth } from '../../lib/supabase-auth';
+import { sortClassroomsChronologically } from '../../lib/classroom-sort';
 import { supabase } from '../../lib/supabase';
 import { 
     Loader2, Plus, Users, Clock, ArrowRight, Lightbulb, Video, 
@@ -456,7 +457,7 @@ export default function TeacherDashboardContainer() {
 
             const classIds = (dbClassrooms || []).map(c => c.id);
             const classIdSet = new Set(classIds);
-            setClassrooms(dbClassrooms || []);
+            setClassrooms(sortClassroomsChronologically(dbClassrooms || [], schedules || []));
 
             // Immediately populate Class Timings Table + Students Roster from Batch 1 (zero waiting for assignments/submissions!)
             let localSchedules: BatchSchedule[] = [];
@@ -1204,7 +1205,7 @@ export default function TeacherDashboardContainer() {
                         if (data.classroomSchedules) setClassroomSchedules(data.classroomSchedules);
                         if (data.temporaryClasses) setTemporaryClasses(data.temporaryClasses);
                         if (data.upcomingClasses) setUpcomingClasses(data.upcomingClasses);
-                        if (data.classrooms) setClassrooms(data.classrooms);
+                        if (data.classrooms) setClassrooms(sortClassroomsChronologically(data.classrooms, data.classroomSchedules));
                         if (data.teachers) setTeachers(data.teachers);
                         if (data.unassignedStudents) setUnassignedStudents(data.unassignedStudents);
                         if (data.pendingLeaves) setPendingLeaves(data.pendingLeaves);

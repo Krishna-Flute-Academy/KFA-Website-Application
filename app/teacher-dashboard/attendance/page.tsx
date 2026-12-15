@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState, useCallback, useMemo, useRef } fr
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabaseAuth } from '../../../src/lib/supabase-auth';
+import { sortClassroomsChronologically } from '../../../src/lib/classroom-sort';
 import { cancelAlternativeSpecialSession } from '../../../src/lib/alternative-class-sessions';
 import { sortClassroomsByDayAndTime, parseDayAndStartFromClassroom } from '../../../src/lib/classroomSort';
 import { HistoricalLeaveCorrectionModal } from '../../../src/components/teacher-dashboard/attendance/HistoricalLeaveCorrectionModal';
@@ -420,7 +421,7 @@ function AttendancePageContent() {
                 const cached = JSON.parse(cachedRaw);
                 if (cached?.cacheVersion === 1 && Array.isArray(cached.classrooms)) {
                     if (cached.teacherProfile) setTeacherProfile(cached.teacherProfile);
-                    setClassrooms(cached.classrooms);
+                    setClassrooms(sortClassroomsChronologically(cached.classrooms, Array.isArray(cached.allSchedules) ? cached.allSchedules : undefined));
                     if (Array.isArray(cached.allSchedules)) setAllSchedules(cached.allSchedules);
                     if (Array.isArray(cached.classroomHolidays)) setClassroomHolidays(cached.classroomHolidays);
                     if (Array.isArray(cached.temporaryClasses)) setTemporaryClasses(cached.temporaryClasses);
@@ -509,7 +510,7 @@ function AttendancePageContent() {
                     const cStatus = (c.status || 'active').toLowerCase();
                     return cType === 'permanent' && cStatus !== 'archived' && cStatus !== 'inactive';
                 });
-                setClassrooms(loadedClassrooms);
+                setClassrooms(sortClassroomsChronologically(loadedClassrooms, schedulesData || undefined));
 
                 const roomIds = loadedClassrooms.map(c => c.id);
                 const roomIdSet = new Set(roomIds);

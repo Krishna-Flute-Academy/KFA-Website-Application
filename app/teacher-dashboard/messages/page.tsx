@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } fr
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabaseAuth } from '../../../src/lib/supabase-auth';
+import { sortClassroomsChronologically } from '../../../src/lib/classroom-sort';
 import { supabase } from '../../../src/lib/supabase';
 import TeacherSidebar from '../../../src/components/TeacherSidebar';
 import TeacherHeader from '../../../src/components/TeacherHeader';
@@ -1365,7 +1366,7 @@ function MessagesDashboardContent() {
             if (cached) {
                 const data = JSON.parse(cached);
                 if (data.students) setStudents(data.students);
-                if (data.classrooms) setClassrooms(data.classrooms);
+                if (data.classrooms) setClassrooms(sortClassroomsChronologically(data.classrooms));
                 if (data.broadcasts) setBroadcasts(data.broadcasts);
                 if (data.directMessages) setDirectMessages(data.directMessages);
                 if (data.teacherProfile) setTeacherProfile(data.teacherProfile);
@@ -1421,7 +1422,7 @@ function MessagesDashboardContent() {
                     roomsQuery = roomsQuery.eq('teacher_id', profile.id);
                 }
                 const { data: rooms } = await roomsQuery;
-                setClassrooms(rooms || []);
+                setClassrooms(sortClassroomsChronologically(rooms || []));
 
                 const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
                 const { data: activeSessions } = await supabaseAuth

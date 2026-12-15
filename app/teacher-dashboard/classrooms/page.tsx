@@ -11,6 +11,7 @@ import StudentProfilePopupModal from '../../../src/components/teacher-dashboard/
 import { fetchAcademyTeachers } from '../../../src/lib/teachers';
 import { isStudentOperationallyActive } from '../../../src/lib/student-lifecycle';
 import { startActiveClass, endActiveClass } from '../../../src/lib/class-session-lifecycle';
+import { sortClassroomsChronologically } from '../../../src/lib/classroom-sort';
 
 function formatTime12hr(time24: string) {
     if (!time24) return '';
@@ -1571,30 +1572,8 @@ export default function ClassroomsPage() {
         );
     }
 
-    // Sort classrooms: active ongoing classes first, then by Day of Week, Start Time, Slot Number, and Name
-    displayedClassrooms = [...displayedClassrooms].sort((a, b) => {
-        const isOngoingA = activeSession && activeSession.classroomId === a.id;
-        const isOngoingB = activeSession && activeSession.classroomId === b.id;
-        if (isOngoingA && !isOngoingB) return -1;
-        if (!isOngoingA && isOngoingB) return 1;
-
-        const infoA = getClassroomSortKeys(a, rawSchedules);
-        const infoB = getClassroomSortKeys(b, rawSchedules);
-
-        if (infoA.dayOrder !== infoB.dayOrder) {
-            return infoA.dayOrder - infoB.dayOrder;
-        }
-
-        if (infoA.timeStr !== infoB.timeStr) {
-            return infoA.timeStr.localeCompare(infoB.timeStr);
-        }
-
-        if (infoA.slotNum !== infoB.slotNum) {
-            return infoA.slotNum - infoB.slotNum;
-        }
-
-        return (a.name || '').localeCompare(b.name || '');
-    });
+    // Sort classrooms strictly in chronological order: Day of Week (Mon->Sun) -> Start Time (AM->PM) -> Name
+    displayedClassrooms = sortClassroomsChronologically(displayedClassrooms, rawSchedules);
 
     return (
         <div className="flex min-h-screen bg-[#f8f8f6] dark:bg-[#221d10] text-[#0f172a] dark:text-slate-100 font-sans">

@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseAuth } from '../../../src/lib/supabase-auth';
+import { sortClassroomsChronologically } from '../../../src/lib/classroom-sort';
 import { 
     Loader2, Plus, Inbox, ClipboardList, Library, CheckCircle2, 
     Search, Filter, Sparkles, BookOpen, Users 
@@ -401,7 +402,7 @@ export default function TaskReviewPage() {
                 classroomQuery = classroomQuery.eq('teacher_id', teacherId);
             }
             const { data: classes } = await classroomQuery;
-            if (classes) setClassrooms(classes);
+            if (classes) setClassrooms(sortClassroomsChronologically(classes));
 
             let prevTasksQuery = supabaseAuth
                 .from('assignments')

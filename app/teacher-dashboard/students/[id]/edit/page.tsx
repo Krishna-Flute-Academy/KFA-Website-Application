@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { supabaseAuth } from '../../../../../src/lib/supabase-auth';
+import { sortClassroomsChronologically } from '../../../../../src/lib/classroom-sort';
 import { Loader2, Save, ArrowLeft } from 'lucide-react';
 import TeacherSidebar from '../../../../../src/components/TeacherSidebar';
 import TeacherHeader from '../../../../../src/components/TeacherHeader';
@@ -84,7 +85,7 @@ export default function EditStudentPage() {
                     : await roomsQuery.eq('teacher_id', userId);
 
                 if (rooms) {
-                    setClassrooms(rooms);
+                    setClassrooms(sortClassroomsChronologically(rooms));
                 }
 
                 if (profile.role === 'admin') {

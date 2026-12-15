@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseAuth } from '../../../src/lib/supabase-auth';
+import { sortClassroomsChronologically } from '../../../src/lib/classroom-sort';
 import { 
     Loader2, Users, ShieldAlert, Award, Calendar, Coins, UserCheck, 
     ArrowRight, ShieldCheck, Mail, Phone, BookOpen, Trash2,
@@ -145,7 +146,7 @@ export default function RoleAllocationDashboard() {
                 setUsersList(usersData as unknown as UserProfile[]);
             }
             if (classroomsData) {
-                setClassrooms(classroomsData as Classroom[]);
+                setClassrooms(sortClassroomsChronologically(classroomsData as Classroom[]));
             }
 
         } catch (err) {
