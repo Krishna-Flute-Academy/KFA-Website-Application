@@ -38,6 +38,18 @@ interface StudentChipItem {
     missedSessionDate?: string | null;
 }
 
+interface ClassroomHolidayItem {
+    id: string;
+    classroom_id: string;
+    holiday_date: string;
+    holiday_type: string;
+    alternative_date?: string | null;
+    alternative_start_time?: string | null;
+    alternative_end_time?: string | null;
+    reason?: string;
+    status: string;
+}
+
 interface ClassTimingsTableWidgetProps {
     classroomSchedules: BatchSchedule[];
     temporaryClasses: TemporaryClass[];
@@ -46,6 +58,7 @@ interface ClassTimingsTableWidgetProps {
     tempClassOverrides: Record<string, { override_date: string, student_name: string, student_id?: string, missed_session_date?: string | null, booking_status?: string | null }[]>;
     rescheduledOutByDateMap?: Record<string, { student_id: string; target_classroom_id: string; override_date: string }[]>;
     classrooms?: any[];
+    classroomHolidays?: ClassroomHolidayItem[];
     excusedByDateMap?: Record<string, string[]>;
     currentTeacherId?: string;
     isAdmin?: boolean;
@@ -107,6 +120,7 @@ export default function ClassTimingsTableWidget({
     tempClassOverrides = {},
     rescheduledOutByDateMap = {},
     classrooms = [],
+    classroomHolidays = [],
     excusedByDateMap = {},
     currentTeacherId,
     isAdmin = true,
@@ -230,6 +244,23 @@ export default function ClassTimingsTableWidget({
             return merged;
         };
 
+        // Index active classroom_holidays by (classroom_id, holiday_date) and by alternative_date
+        const holidayOffByKey = new Map<string, ClassroomHolidayItem>();
+        const altHolidaysByDate = new Map<string, ClassroomHolidayItem[]>();
+        (classroomHolidays || []).forEach(hol => {
+            if (!hol || hol.status !== 'active') return;
+            const hDate = hol.holiday_date ? String(hol.holiday_date).split('T')[0] : '';
+            if (hDate && hol.classroom_id) {
+                holidayOffByKey.set(`${hol.classroom_id}_${hDate}`, hol);
+            }
+            const altDate = hol.alternative_date ? String(hol.alternative_date).split('T')[0] : '';
+            if (altDate && hol.holiday_type !== 'no_alternative') {
+                const list = altHolidaysByDate.get(altDate) || [];
+                list.push(hol);
+                altHolidaysByDate.set(altDate, list);
+            }
+        });
+
         DAYS_OF_WEEK.forEach(dayObj => {
             const dow = dayObj.value;
             const targetDateForDow = getUpcomingDateForDow(dow);
@@ -243,6 +274,7 @@ export default function ClassTimingsTableWidget({
                 const parsed = parseDayAndStartFromClassroom({ name: sch.classroom_name, day_of_week: sch.day_of_week, start_time: sch.start_time });
                 if (sch.day_of_week === dow || parsed.dayOfWeek === dow) {
                     processedRoomIds.add(sch.classroom_id);
+                    const holidayOff = holidayOffByKey.get(`${sch.classroom_id}_${targetDateForDow}`) || null;
                     const desc = roomMeta?.description || sch.classroom_description || '';
                     const isOnline = desc.includes('[delivery_format:online]');
                     const students = getRosterItems(sch.classroom_id, targetDateForDow);
@@ -258,6 +290,8 @@ export default function ClassTimingsTableWidget({
                         end_time: sch.end_time,
                         isOnline,
                         isPermanent: true,
+                        isHolidayOff: Boolean(holidayOff),
+                        holidayOffInfo: holidayOff,
                         students,
                         displayType: 'Permanent',
                         displayDate: null,
@@ -276,6 +310,7 @@ export default function ClassTimingsTableWidget({
                     const parsed = parseDayAndStartFromClassroom(room);
                     if (parsed.dayOfWeek === dow) {
                         processedRoomIds.add(room.id);
+                        const holidayOff = holidayOffByKey.get(`${room.id}_${targetDateForDow}`) || null;
                         const desc = room.description || '';
                         const isOnline = desc.includes('[delivery_format:online]');
                         const students = getRosterItems(room.id, targetDateForDow);
@@ -293,6 +328,8 @@ export default function ClassTimingsTableWidget({
                             end_time: endTimeStr,
                             isOnline,
                             isPermanent: true,
+                            isHolidayOff: Boolean(holidayOff),
+                            holidayOffInfo: holidayOff,
                             students,
                             displayType: 'Permanent',
                             displayDate: null,
@@ -303,6 +340,53 @@ export default function ClassTimingsTableWidget({
                         });
                     }
                 }
+            });
+
+            // 2b. Alternative classes shifted onto this date via classroom_holidays (e.g. Friday classes shifted to Thursday)
+            const altHolsToday = altHolidaysByDate.get(targetDateForDow) || [];
+            altHolsToday.forEach(hol => {
+                if (!hol.classroom_id || processedRoomIds.has(hol.classroom_id)) return;
+                const roomMeta = classroomById.get(hol.classroom_id);
+                if (!roomMeta) return;
+                processedRoomIds.add(hol.classroom_id);
+
+                const desc = roomMeta.description || '';
+                const isOnline = desc.includes('[delivery_format:online]');
+                const students = getRosterItems(hol.classroom_id, targetDateForDow);
+                const regSched = classroomSchedules.find(s => s.classroom_id === hol.classroom_id);
+                const parsed = parseDayAndStartFromClassroom({
+                    name: roomMeta.name,
+                    day_of_week: regSched?.day_of_week,
+                    start_time: regSched?.start_time
+                });
+                const fallbackStart = parsed.startTimeMinutes < 24 * 60
+                    ? `${String(Math.floor(parsed.startTimeMinutes / 60)).padStart(2, '0')}:${String(parsed.startTimeMinutes % 60).padStart(2, '0')}:00`
+                    : (regSched?.start_time || '00:00:00');
+                const fallbackEnd = regSched?.end_time || fallbackStart;
+
+                const hDateStr = String(hol.holiday_date).split('T')[0];
+                const [hy, hm, hd] = hDateStr.split('-').map(Number);
+                const origDateLabel = new Date(hy, hm - 1, hd).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+
+                recurringRows.push({
+                    id: `alt-hol-${dow}-${hol.id}`,
+                    classroom_id: hol.classroom_id,
+                    name: roomMeta.name,
+                    description: desc,
+                    start_time: hol.alternative_start_time || fallbackStart,
+                    end_time: hol.alternative_end_time || fallbackEnd,
+                    isOnline,
+                    isPermanent: false,
+                    isAlternativeShift: true,
+                    shiftedFromLabel: origDateLabel,
+                    students,
+                    displayType: 'Alternative',
+                    displayDate: `from ${origDateLabel}`,
+                    targetDate: targetDateForDow,
+                    dayOfWeek: dow,
+                    dayLabel: dayObj.label,
+                    dayShort: dayObj.short
+                });
             });
 
             // 3. Temporary / special sessions scheduled strictly for THIS exact date (targetDateForDow — never past or future weeks)
@@ -379,7 +463,7 @@ export default function ClassTimingsTableWidget({
         });
 
         return byDay;
-    }, [classroomSchedules, temporaryClasses, classroomStudents, classroomStudentDetails, tempClassOverrides, classrooms, classroomById]);
+    }, [classroomSchedules, temporaryClasses, classroomStudents, classroomStudentDetails, tempClassOverrides, classrooms, classroomById, classroomHolidays]);
 
     // Helper: check if a row matches format, type, and search query
     const rowMatchesFilters = useMemo(() => {
@@ -861,7 +945,18 @@ export default function ClassTimingsTableWidget({
 
                                             {/* Schedule Type */}
                                             <td className="px-5 py-4 whitespace-nowrap">
-                                                {row.isPermanent ? (
+                                                {row.isAlternativeShift ? (
+                                                    <div className="flex flex-col gap-0.5">
+                                                        <span className="inline-flex items-center w-fit px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50">
+                                                            Alternative
+                                                        </span>
+                                                        {row.displayDate && (
+                                                            <span className="text-[10px] text-blue-600 dark:text-blue-400 font-bold ml-1">
+                                                                {row.displayDate}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                ) : row.isPermanent ? (
                                                     <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-50 dark:bg-purple-950/20 text-purple-700 dark:text-purple-400 border border-purple-100 dark:border-purple-800/30">
                                                         Permanent
                                                     </span>
@@ -886,7 +981,14 @@ export default function ClassTimingsTableWidget({
 
                                             {/* Live Session Start / End Controls */}
                                             <td className="px-5 py-4 whitespace-nowrap text-right">
-                                                {row.classroom_id ? (
+                                                {row.isHolidayOff ? (
+                                                    <span
+                                                        className="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+                                                        title={row.holidayOffInfo?.alternative_date ? `Shifted to ${row.holidayOffInfo.alternative_date}` : 'Declared Class Off'}
+                                                    >
+                                                        Class Off
+                                                    </span>
+                                                ) : row.classroom_id ? (
                                                     liveState.isLive ? (
                                                         <div className="inline-flex items-center justify-end gap-1.5">
                                                             <Link

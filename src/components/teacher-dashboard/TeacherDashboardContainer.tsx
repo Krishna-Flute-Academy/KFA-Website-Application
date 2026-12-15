@@ -208,6 +208,7 @@ export default function TeacherDashboardContainer() {
     const [tempClassOverrides, setTempClassOverrides] = useState<Record<string, { override_date: string, student_name: string, student_id?: string, missed_session_date?: string | null, booking_status?: string | null }[]>>({});
     const [rescheduledOutByDateMap, setRescheduledOutByDateMap] = useState<Record<string, { student_id: string; target_classroom_id: string; override_date: string }[]>>({});
     const [excusedByDateMap, setExcusedByDateMap] = useState<Record<string, string[]>>({});
+    const [weekHolidays, setWeekHolidays] = useState<any[]>([]);
 
     // Side panel (calendar click details)
     const [sidePanelOpen, setSidePanelOpen] = useState(false);
@@ -314,14 +315,14 @@ export default function TeacherDashboardContainer() {
         const cacheTimer = setTimeout(() => {
             try {
                 const cacheData = {
-                    cacheVersion: 2,
+                    cacheVersion: 3,
                     teacherProfile, stats, feesStats, recentSubmissions,
                     classroomSchedules, temporaryClasses, upcomingClasses,
                     forgottenClasses, classrooms, unassignedStudents,
                     pendingLeaves, pendingPayments, dueStudents,
                     pendingSubmissionsList, teachers, classroomStudents,
                     classroomStudentDetails, tempClassOverrides,
-                    rescheduledOutByDateMap, excusedByDateMap
+                    rescheduledOutByDateMap, excusedByDateMap, weekHolidays
                 };
                 const serialized = JSON.stringify(cacheData);
                 localStorage.setItem('kfa_admin_dashboard_cache', serialized);
@@ -329,7 +330,7 @@ export default function TeacherDashboardContainer() {
             } catch (e) { console.error('Cache save error:', e); }
         }, 300);
         return () => clearTimeout(cacheTimer);
-    }, [teacherProfile, stats, feesStats, recentSubmissions, classroomSchedules, temporaryClasses, upcomingClasses, forgottenClasses, classrooms, unassignedStudents, pendingLeaves, pendingPayments, dueStudents, pendingSubmissionsList, teachers, classroomStudents, classroomStudentDetails, tempClassOverrides, rescheduledOutByDateMap, excusedByDateMap]);
+    }, [teacherProfile, stats, feesStats, recentSubmissions, classroomSchedules, temporaryClasses, upcomingClasses, forgottenClasses, classrooms, unassignedStudents, pendingLeaves, pendingPayments, dueStudents, pendingSubmissionsList, teachers, classroomStudents, classroomStudentDetails, tempClassOverrides, rescheduledOutByDateMap, excusedByDateMap, weekHolidays]);
 
     const loadDashboardData = async () => {
         try {
@@ -709,17 +710,26 @@ export default function TeacherDashboardContainer() {
                     .gte('date', weekStartStr)
                     .lte('date', weekEndStr);
 
+                const weekHolidaysPromise = supabaseAuth
+                    .from('classroom_holidays')
+                    .select('id, classroom_id, holiday_date, holiday_type, alternative_date, alternative_start_time, alternative_end_time, reason, status')
+                    .eq('status', 'active')
+                    .or(`and(holiday_date.gte.${weekStartStr},holiday_date.lte.${weekEndStr}),and(alternative_date.gte.${weekStartStr},alternative_date.lte.${weekEndStr})`);
+
                 const [
                     { data: classStudsData },
                     { data: overridesData },
                     { data: weekLeavesData },
-                    { data: weekExcusedAttData }
+                    { data: weekExcusedAttData },
+                    { data: weekHolidaysData }
                 ] = await Promise.all([
                     classStudsPromise,
                     overridesPromise,
                     weekApprovedLeavesPromise,
-                    weekExcusedAttPromise
+                    weekExcusedAttPromise,
+                    weekHolidaysPromise
                 ]);
+                setWeekHolidays(weekHolidaysData || []);
                 
                 const classStudsMap: Record<string, string[]> = {};
                 const classStudDetailsMap: Record<string, { id: string; name: string }[]> = {};
@@ -1199,7 +1209,7 @@ export default function TeacherDashboardContainer() {
                 }
                 if (cached) {
                     const data = JSON.parse(cached);
-                    if (data.cacheVersion === 2) {
+                    if (data.cacheVersion === 3) {
                         if (data.teacherProfile) setTeacherProfile(data.teacherProfile);
                         if (data.stats) setStats(data.stats);
                         if (data.feesStats) setFeesStats(data.feesStats);
@@ -1218,6 +1228,7 @@ export default function TeacherDashboardContainer() {
                         if (data.tempClassOverrides) setTempClassOverrides(data.tempClassOverrides);
                         if (data.rescheduledOutByDateMap) setRescheduledOutByDateMap(data.rescheduledOutByDateMap);
                         if (data.excusedByDateMap) setExcusedByDateMap(data.excusedByDateMap);
+                        if (data.weekHolidays) setWeekHolidays(data.weekHolidays);
                         setLoading(false);
                         hasCachedData = true;
                         if (t0 > 0) {
@@ -1718,6 +1729,7 @@ export default function TeacherDashboardContainer() {
                                 tempClassOverrides={tempClassOverrides}
                                 rescheduledOutByDateMap={rescheduledOutByDateMap}
                                 classrooms={classrooms}
+                                classroomHolidays={weekHolidays}
                                 excusedByDateMap={excusedByDateMap}
                                 currentTeacherId={teacherProfile?.id}
                                 isAdmin={isAdmin}
