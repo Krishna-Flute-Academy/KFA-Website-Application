@@ -236,12 +236,13 @@ export default function ClassTimingsTableWidget({
             const processedRoomIds = new Set<string>();
             const recurringRows: any[] = [];
 
-            // 1. Recurring schedules for this day
+            // 1. Recurring schedules for this day (permanent operational classrooms only)
             classroomSchedules.forEach(sch => {
+                const roomMeta = classroomById.get(sch.classroom_id);
+                if (roomMeta?.type === 'temporary' || roomMeta?.type === 'learning_circle') return;
                 const parsed = parseDayAndStartFromClassroom({ name: sch.classroom_name, day_of_week: sch.day_of_week, start_time: sch.start_time });
                 if (sch.day_of_week === dow || parsed.dayOfWeek === dow) {
                     processedRoomIds.add(sch.classroom_id);
-                    const roomMeta = classroomById.get(sch.classroom_id);
                     const desc = roomMeta?.description || sch.classroom_description || '';
                     const isOnline = desc.includes('[delivery_format:online]');
                     const students = getRosterItems(sch.classroom_id, targetDateForDow);
@@ -268,8 +269,9 @@ export default function ClassTimingsTableWidget({
                 }
             });
 
-            // 2. Classrooms list title day match if not yet processed
+            // 2. Classrooms list title day match if not yet processed (permanent operational classrooms only; exclude temporary shadow rooms)
             (classrooms || []).forEach((room: any) => {
+                if (room.type === 'temporary' || room.type === 'learning_circle') return;
                 if (!processedRoomIds.has(room.id)) {
                     const parsed = parseDayAndStartFromClassroom(room);
                     if (parsed.dayOfWeek === dow) {
@@ -303,9 +305,15 @@ export default function ClassTimingsTableWidget({
                 }
             });
 
-            // 3. Temporary schedules that fall on this day of week
+            // 3. Temporary / special sessions scheduled strictly for THIS exact date (targetDateForDow — never past or future weeks)
             const tempRows = temporaryClasses
-                .filter(t => t.class_date && getDayOfWeekFromDate(t.class_date) === dow)
+                .filter(t => {
+                    if (!t.class_date) return false;
+                    const cleanDate = String(t.class_date).split('T')[0];
+                    const lifecycle = ((t as any).lifecycle_status || '').toLowerCase();
+                    if (lifecycle === 'cancelled') return false;
+                    return cleanDate === targetDateForDow;
+                })
                 .map(t => {
                     const roomMeta = t.classroom_id ? classroomById.get(t.classroom_id) : null;
                     const desc = roomMeta?.description || t.classroom_description || '';
