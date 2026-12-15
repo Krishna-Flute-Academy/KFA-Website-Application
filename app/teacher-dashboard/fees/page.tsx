@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseAuth } from '../../../src/lib/supabase-auth';
-import { Loader2, Plus, Calendar, DollarSign, Users, AlertTriangle, AlertCircle, ShieldCheck, Mail, History, Send, Check, Trash2, Download, FileSpreadsheet, TrendingUp, BarChart3, Shield } from 'lucide-react';
+import { Loader2, Plus, Calendar, Clock, DollarSign, Users, AlertTriangle, AlertCircle, ShieldCheck, Mail, History, Send, Check, Trash2, Download, FileSpreadsheet, TrendingUp, BarChart3, Shield } from 'lucide-react';
 import TeacherSidebar from '../../../src/components/TeacherSidebar';
 import TeacherHeader from '../../../src/components/TeacherHeader';
 import { getStudentFeeStatus, calculateClassesAdded, getStudentBillingCycle, calculateStudentFeeCycleMetrics, getStudentFeeCycleLedger, StudentFeeCycleMetrics, FeeCycleLedgerReport } from '../../../src/lib/fee-utils';
@@ -658,9 +658,16 @@ export default function FeesManagementDashboard() {
 
             const studentPayments = paymentsMap[s.id] || [];
             const inPeriod = studentPayments.filter(p => {
+                if (p.status === 'rejected') return false;
                 const pDate = p.payment_date ? p.payment_date.split('T')[0] : '';
                 return pDate >= startDateStr && pDate <= endDateStr;
-            }).sort((a, b) => (b.payment_date || '').localeCompare(a.payment_date || ''));
+            }).sort((a, b) => {
+                // Prefer approved payments over pending_approval in the same period
+                const aPending = a.status === 'pending_approval' ? 1 : 0;
+                const bPending = b.status === 'pending_approval' ? 1 : 0;
+                if (aPending !== bPending) return aPending - bPending;
+                return (b.payment_date || '').localeCompare(a.payment_date || '');
+            });
 
             periodPaymentsMap.set(s.id, inPeriod);
 
@@ -1238,33 +1245,32 @@ export default function FeesManagementDashboard() {
         }
     };
 
-    const handleRejectPayment = async (paymentId: string) => {
+    const handleRejectPayment = async (
+        paymentId: string,
+        options?: { isDuplicate?: boolean; existingDate?: string }
+    ) => {
         try {
-            // Find the payment to get the student_id and amount
-            const { data: paymentData } = await supabaseAuth
-                .from('fees_payments')
-                .select('student_id, amount')
-                .eq('id', paymentId)
-                .single();
+            const isDuplicate = Boolean(options?.isDuplicate);
+            const reason = isDuplicate
+                ? (options?.existingDate
+                    ? `Duplicate of payment already recorded on ${options.existingDate}`
+                    : 'Duplicate of already recorded payment')
+                : 'Payment marked not received by staff';
 
             const { error } = await supabaseAuth.rpc('reject_fee_payment', {
                 p_payment_id: paymentId,
-                p_reason: 'Payment marked not received by staff'
+                p_reason: reason,
+                p_is_duplicate: isDuplicate
             });
             
             if (error) throw error;
 
-            if (paymentData) {
-                // Add a notification for the student
-                await supabaseAuth.from('notifications').insert({
-                    user_id: paymentData.student_id,
-                    title: 'Fee Payment Marked Not Received',
-                    message: `Your reported payment of ₹${paymentData.amount.toLocaleString('en-IN')} was marked as not received by the admin. Please verify and try again.`,
-                    is_read: false
-                });
-            }
-
-            setAlertMessage({ type: 'success', text: `Payment rejected.` });
+            setAlertMessage({
+                type: 'success',
+                text: isDuplicate
+                    ? 'Duplicate payment submission dismissed (0 classes added). Student notified that payment is already recorded.'
+                    : 'Payment rejected.'
+            });
             setStudentPayments(prev => prev.map(p => p.id === paymentId ? { ...p, status: 'rejected' } : p));
             fetchData();
         } catch (err: any) {
@@ -1762,9 +1768,20 @@ export default function FeesManagementDashboard() {
                                                             const inPeriod = periodPaymentsMap.get(student.id) || [];
                                                             const latestP = inPeriod[0];
                                                             if (latestP) {
+                                                                const isPending = latestP.status === 'pending_approval';
                                                                 return (
-                                                                    <div className="p-2 bg-emerald-50/80 dark:bg-emerald-950/20 rounded-lg border border-emerald-100 dark:border-emerald-900/30 col-span-2">
-                                                                        <span className="block text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase">Received in {periodDisplayTitle}</span>
+                                                                    <div className={`p-2 rounded-lg border col-span-2 ${
+                                                                        isPending
+                                                                            ? 'bg-amber-50/80 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/40'
+                                                                            : 'bg-emerald-50/80 dark:bg-emerald-950/20 border-emerald-100 dark:border-emerald-900/30'
+                                                                    }`}>
+                                                                        <span className={`block text-[10px] font-bold uppercase ${
+                                                                            isPending
+                                                                                ? 'text-amber-700 dark:text-amber-400'
+                                                                                : 'text-emerald-600 dark:text-emerald-400'
+                                                                        }`}>
+                                                                            {isPending ? `Reported (Pending Review) in ${periodDisplayTitle}` : `Received in ${periodDisplayTitle}`}
+                                                                        </span>
                                                                         <span className="font-bold text-slate-800 dark:text-slate-200">
                                                                             {new Date(latestP.payment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} — ₹{Number(latestP.amount).toLocaleString('en-IN')} ({latestP.payment_method})
                                                                         </span>
@@ -1986,14 +2003,23 @@ export default function FeesManagementDashboard() {
                                                                     const inPeriod = periodPaymentsMap.get(student.id) || [];
                                                                     const latestP = inPeriod[0];
                                                                     if (latestP) {
+                                                                        const isPending = latestP.status === 'pending_approval';
                                                                         return (
                                                                             <div>
-                                                                                <p className="font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1 leading-tight">
-                                                                                    <Check className="size-3.5 text-emerald-500 shrink-0" />
+                                                                                <p className={`font-bold flex items-center gap-1 leading-tight ${
+                                                                                    isPending
+                                                                                        ? 'text-amber-700 dark:text-amber-400'
+                                                                                        : 'text-emerald-700 dark:text-emerald-400'
+                                                                                }`}>
+                                                                                    {isPending ? (
+                                                                                        <Clock className="size-3.5 text-amber-500 shrink-0" />
+                                                                                    ) : (
+                                                                                        <Check className="size-3.5 text-emerald-500 shrink-0" />
+                                                                                    )}
                                                                                     {new Date(latestP.payment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                                                                                 </p>
                                                                                 <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-                                                                                    ₹{Number(latestP.amount).toLocaleString('en-IN')} ({latestP.payment_method})
+                                                                                    ₹{Number(latestP.amount).toLocaleString('en-IN')} ({latestP.payment_method}){isPending ? ' • Pending' : ''}
                                                                                 </p>
                                                                             </div>
                                                                         );
@@ -2444,18 +2470,42 @@ export default function FeesManagementDashboard() {
                         </div>
 
                         <form onSubmit={handleRecordPayment} className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
-                            {pendingPaymentToReconcile && (
-                                <div className="p-3 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-xl flex items-start gap-2.5 text-xs text-blue-900 dark:text-blue-200">
-                                    <AlertCircle className="size-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                                    <div>
-                                        <p className="font-bold">Student Payment Awaiting Review</p>
-                                        <p className="text-[11px] text-blue-700 dark:text-blue-300 mt-0.5">
-                                            {selectedStudent.name} reported a payment of ₹{Number(pendingPaymentToReconcile.amount).toLocaleString('en-IN')} on {new Date(pendingPaymentToReconcile.payment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} ({pendingPaymentToReconcile.payment_method}).
-                                            Confirming will approve this payment, add classes, and clear &quot;Pending Review&quot;.
-                                        </p>
+                            {pendingPaymentToReconcile && (() => {
+                                const pendingDateMs = new Date(pendingPaymentToReconcile.payment_date).getTime();
+                                const recentApproved = (paymentsMap[selectedStudent.id] || []).find(p => {
+                                    if (p.id === pendingPaymentToReconcile.id) return false;
+                                    if (p.status === 'pending_approval' || p.status === 'rejected') return false;
+                                    const diffDays = Math.abs(new Date(p.payment_date).getTime() - pendingDateMs) / (1000 * 60 * 60 * 24);
+                                    return diffDays <= 14;
+                                });
+                                return (
+                                    <div className="space-y-2.5">
+                                        <div className="p-3 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-xl flex items-start gap-2.5 text-xs text-blue-900 dark:text-blue-200">
+                                            <AlertCircle className="size-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                                            <div>
+                                                <p className="font-bold">Student Payment Awaiting Review</p>
+                                                <p className="text-[11px] text-blue-700 dark:text-blue-300 mt-0.5">
+                                                    {selectedStudent.name} reported a payment of ₹{Number(pendingPaymentToReconcile.amount).toLocaleString('en-IN')} on {new Date(pendingPaymentToReconcile.payment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} ({pendingPaymentToReconcile.payment_method}).
+                                                    Confirming will approve this payment, add classes, and clear &quot;Pending Review&quot;.
+                                                </p>
+                                            </div>
+                                        </div>
+                                        {recentApproved && (
+                                            <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-xl flex items-start gap-2.5 text-xs text-amber-950 dark:text-amber-200">
+                                                <AlertCircle className="size-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                                                <div>
+                                                    <p className="font-bold">Possible Duplicate Payment Detected</p>
+                                                    <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5">
+                                                        An approved payment of <strong>₹{Number(recentApproved.amount).toLocaleString('en-IN')}</strong> ({recentApproved.classes_added || 0} classes) was already recorded on{' '}
+                                                        <strong>{new Date(recentApproved.payment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</strong>.
+                                                        If this submission is for that same payment, click <strong>&quot;Already Recorded (Dismiss)&quot;</strong> below so extra classes are NOT added twice.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
-                                </div>
-                            )}
+                                );
+                            })()}
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                                 <div className="space-y-1.5">
@@ -2522,25 +2572,48 @@ export default function FeesManagementDashboard() {
                                 />
                             </div>
 
-                            <div className="pt-4 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-800">
-                                {pendingPaymentToReconcile ? (
-                                    <button
-                                        type="button"
-                                        onClick={async () => {
-                                            if (window.confirm(`Reject this submitted payment of ₹${pendingPaymentToReconcile.amount}?`)) {
-                                                await handleRejectPayment(pendingPaymentToReconcile.id);
-                                                setShowPaymentModal(false);
-                                                setPendingPaymentToReconcile(null);
-                                            }
-                                        }}
-                                        className="px-3 py-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl transition-colors border border-rose-200 dark:border-rose-800 min-h-[44px] flex items-center justify-center"
-                                    >
-                                        Reject Submission
-                                    </button>
-                                ) : (
-                                    <div />
+                            <div className="pt-4 space-y-2.5 border-t border-slate-100 dark:border-slate-800">
+                                {pendingPaymentToReconcile && (
+                                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                const pendingDateMs = new Date(pendingPaymentToReconcile.payment_date).getTime();
+                                                const recentApproved = (paymentsMap[selectedStudent.id] || []).find(p => {
+                                                    if (p.id === pendingPaymentToReconcile.id) return false;
+                                                    if (p.status === 'pending_approval' || p.status === 'rejected') return false;
+                                                    const diffDays = Math.abs(new Date(p.payment_date).getTime() - pendingDateMs) / (1000 * 60 * 60 * 24);
+                                                    return diffDays <= 14;
+                                                });
+                                                if (window.confirm(`Dismiss this duplicate submission of ₹${pendingPaymentToReconcile.amount} without adding extra classes? The student will be notified that their payment is already recorded.`)) {
+                                                    await handleRejectPayment(pendingPaymentToReconcile.id, {
+                                                        isDuplicate: true,
+                                                        existingDate: recentApproved?.payment_date
+                                                    });
+                                                    setShowPaymentModal(false);
+                                                    setPendingPaymentToReconcile(null);
+                                                }
+                                            }}
+                                            className="flex-1 px-3 py-2.5 text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/30 dark:hover:bg-amber-950/50 rounded-xl transition-colors border border-amber-300 dark:border-amber-800 min-h-[44px] flex items-center justify-center"
+                                        >
+                                            Already Recorded (Dismiss)
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                if (window.confirm(`Reject this submitted payment of ₹${pendingPaymentToReconcile.amount} as NOT received?`)) {
+                                                    await handleRejectPayment(pendingPaymentToReconcile.id, { isDuplicate: false });
+                                                    setShowPaymentModal(false);
+                                                    setPendingPaymentToReconcile(null);
+                                                }
+                                            }}
+                                            className="px-3 py-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl transition-colors border border-rose-200 dark:border-rose-800 min-h-[44px] flex items-center justify-center"
+                                        >
+                                            Not Received (Reject)
+                                        </button>
+                                    </div>
                                 )}
-                                <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
+                                <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2">
                                     <button
                                         type="button"
                                         onClick={() => { setShowPaymentModal(false); setPendingPaymentToReconcile(null); }}
@@ -2560,7 +2633,7 @@ export default function FeesManagementDashboard() {
                                         {recordingPayment ? (
                                             <><Loader2 className="size-4 animate-spin" /> {pendingPaymentToReconcile ? 'Approving...' : 'Recording...'}</>
                                         ) : (
-                                            <><Check size={16} /> {pendingPaymentToReconcile ? 'Approve & Confirm' : 'Record Payment'}</>
+                                            <><Check size={16} /> {pendingPaymentToReconcile ? 'Approve & Add Classes' : 'Record Payment'}</>
                                         )}
                                     </button>
                                 </div>

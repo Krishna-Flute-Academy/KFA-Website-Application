@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CreditCard, History, Clock, CheckCircle, AlertTriangle, Send, Loader2 } from 'lucide-react';
+import { CreditCard, History, Clock, CheckCircle, AlertTriangle, AlertCircle, Send, Loader2 } from 'lucide-react';
 import { supabaseAuth } from '../../lib/supabase-auth';
 import { getStudentFeeStatus, calculateClassesAdded, calculateStudentFeeCycleMetrics, StudentFeeCycleMetrics } from '../../lib/fee-utils';
 import { htmlToPlainText } from '../../lib/text-utils';
@@ -130,9 +130,37 @@ export default function FeesTab({ profile, payments, authoritativeFeeStatus, not
         );
     }, [notifications, directMessages]);
 
+    const pendingPayment = React.useMemo(
+        () => (payments || []).find((p: any) => p.status === 'pending_approval') || null,
+        [payments]
+    );
+
+    const recentApprovedPayment = React.useMemo(() => {
+        const nowMs = Date.now();
+        return (payments || []).find((p: any) => {
+            if (p.status === 'pending_approval' || p.status === 'rejected') return false;
+            const dateMs = new Date(p.payment_date || p.created_at || 0).getTime();
+            const diffDays = (nowMs - dateMs) / (1000 * 60 * 60 * 24);
+            return diffDays >= -1 && diffDays <= 7;
+        }) || null;
+    }, [payments]);
+
     const handleReportPayment = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!amount || isNaN(Number(amount)) || Number(amount) <= 0) return;
+
+        if (pendingPayment) {
+            alert(`You already have a payment of ₹${Number(pendingPayment.amount).toLocaleString('en-IN')} awaiting teacher review. Please wait for verification before reporting another payment.`);
+            return;
+        }
+
+        if (recentApprovedPayment) {
+            const recDate = new Date(recentApprovedPayment.payment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+            const proceed = window.confirm(
+                `Your teacher has already recorded an approved payment of ₹${Number(recentApprovedPayment.amount).toLocaleString('en-IN')} on ${recDate}. If you already paid once, you do NOT need to report it again.\n\nAre you reporting a separate new payment?`
+            );
+            if (!proceed) return;
+        }
 
         setIsSubmitting(true);
         try {
@@ -274,7 +302,14 @@ export default function FeesTab({ profile, payments, authoritativeFeeStatus, not
                             )}
                         </div>
 
-                        {!isReporting ? (
+                        {pendingPayment ? (
+                            <div className="mt-8 w-full bg-blue-50 border border-blue-200 text-blue-800 font-bold py-3 px-4 rounded-xl text-center text-xs space-y-1">
+                                <p className="uppercase tracking-wider">Payment Verification Pending</p>
+                                <p className="text-[11px] font-medium text-blue-600">
+                                    ₹{Number(pendingPayment.amount).toLocaleString('en-IN')} reported on {new Date(pendingPayment.payment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} is awaiting teacher review.
+                                </p>
+                            </div>
+                        ) : !isReporting ? (
                             <button 
                                 onClick={() => setIsReporting(true)}
                                 className="mt-8 w-full bg-[#ecb613] hover:bg-[#d4a000] text-slate-900 font-bold py-3.5 rounded-xl transition-all shadow-sm active:scale-95 flex items-center justify-center gap-2 cursor-pointer uppercase tracking-wider text-xs"
@@ -324,7 +359,7 @@ export default function FeesTab({ profile, payments, authoritativeFeeStatus, not
                                         <p className="text-xs font-bold text-slate-800 dark:text-slate-200 leading-relaxed">
                                             {htmlToPlainText(reminder.message_text || reminder.message || reminder.content)}
                                         </p>
-                                        {!isReporting && (
+                                        {!isReporting && !pendingPayment && (
                                             <button
                                                 type="button"
                                                 onClick={() => setIsReporting(true)}
@@ -349,9 +384,22 @@ export default function FeesTab({ profile, payments, authoritativeFeeStatus, not
                                 <Send className="w-5 h-5 text-amber-500" />
                                 Submit Payment Details
                             </h2>
-                            <p className="text-sm text-slate-500 mb-8 max-w-lg">
+                            <p className="text-sm text-slate-500 mb-6 max-w-lg">
                                 Have you already paid your fees to the academy? Enter the details below. Once verified, {monthlyFee > 0 ? (profile?.fees_basis === 'class' ? `paying ₹${monthlyFee} adds 1 class credit to your balance.` : `paying ₹${monthlyFee} adds 4 classes to your balance.`) : 'your balance will be updated.'}
                             </p>
+
+                            {recentApprovedPayment && (
+                                <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-3 text-amber-900 text-xs">
+                                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                    <div>
+                                        <p className="font-bold">Recent Payment Already Recorded</p>
+                                        <p className="text-amber-800 mt-0.5 leading-relaxed">
+                                            Your payment of <strong>₹{Number(recentApprovedPayment.amount).toLocaleString('en-IN')}</strong> on{' '}
+                                            <strong>{new Date(recentApprovedPayment.payment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</strong> is already recorded and credited to your account. You only need to submit below if you made a separate new payment.
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
                             
                             <form onSubmit={handleReportPayment} className="space-y-5">
                                 <div>
