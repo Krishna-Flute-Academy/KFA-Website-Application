@@ -2593,56 +2593,20 @@ export default function StudentDashboardContainer() {
     // Helpers
     const lessonStatusMap = useMemo(() => {
         const statusMap = new Map<string, 'locked' | 'unlocked' | 'completed'>();
-        
-        // 1. Explicit status overrides from student_topic_progress
+
+        // Single source of truth: ONLY explicit teacher/student progress rows unlock a lesson.
+        // Everything not explicitly unlocked or completed remains strictly 'locked' (hidden from student).
         studentProgress.forEach(p => {
             if (p.lesson_id && p.status) {
-                statusMap.set(p.lesson_id, p.status as 'locked' | 'unlocked' | 'completed');
-            }
-        });
-
-        // 2. Sequential auto-unlock for allocated modules/chapters
-        courseModules.forEach(mod => {
-            const chaps = courseChapters
-                .filter(c => c.module_id === mod.id)
-                .sort((a, b) => a.chapter_number - b.chapter_number);
-            
-            const levelLessons = courseLessons
-                .filter(l => chaps.some(c => c.id === l.chapter_id))
-                .sort((a, b) => {
-                    const chapA = chaps.find(c => c.id === a.chapter_id)!;
-                    const chapB = chaps.find(c => c.id === b.chapter_id)!;
-                    if (chapA.chapter_number !== chapB.chapter_number) {
-                        return chapA.chapter_number - chapB.chapter_number;
-                    }
-                    return a.lesson_number - b.lesson_number;
-                });
-
-            for (let i = 0; i < levelLessons.length; i++) {
-                const lesson = levelLessons[i];
-                const currentStatus = statusMap.get(lesson.id);
-
-                // If explicitly set in student_topic_progress, keep it
-                if (currentStatus) continue;
-
-                // Check if this lesson is allocated
-                const isAllocated = allocatedLessonIds.has(lesson.id);
-                if (!isAllocated) continue;
-
-                if (i === 0) {
-                    statusMap.set(lesson.id, 'unlocked');
-                } else {
-                    const prevLesson = levelLessons[i - 1];
-                    const prevStatus = statusMap.get(prevLesson.id);
-                    if (prevStatus === 'completed') {
-                        statusMap.set(lesson.id, 'unlocked');
-                    }
+                const st = String(p.status).toLowerCase();
+                if (st === 'unlocked' || st === 'completed' || st === 'locked') {
+                    statusMap.set(p.lesson_id, st as 'locked' | 'unlocked' | 'completed');
                 }
             }
         });
 
         return statusMap;
-    }, [studentProgress, courseModules, courseChapters, courseLessons, allocatedLessonIds]);
+    }, [studentProgress]);
 
     const getLessonStatus = useCallback((lessonId: string, chapterId: string, moduleId?: string): 'locked' | 'unlocked' | 'completed' => {
         return lessonStatusMap.get(lessonId) || 'locked';
@@ -2678,7 +2642,8 @@ export default function StudentDashboardContainer() {
     }, [studentProgress]);
 
     const sortedAllocatedLessons = useMemo(() => {
-        const lessons = allocatedLessons.length > 0 ? allocatedLessons : courseLessons;
+        // Never fall back to all courseLessons when nothing is allocated/unlocked
+        const lessons = allocatedLessons;
         return [...lessons].sort((a, b) => {
             const chapA = courseChapters.find(c => c.id === a.chapter_id);
             const chapB = courseChapters.find(c => c.id === b.chapter_id);

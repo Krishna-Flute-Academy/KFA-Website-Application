@@ -3647,28 +3647,20 @@ export default function ClassroomDashboardPage({
 
         return classroomInventoryAllocations
             .filter(item => {
-                if (classroom?.type === 'temporary') {
-                    if (curriculumTab === 'classwide') {
-                        return item.allocated_to_student_id && relevantStudentIds.has(item.allocated_to_student_id);
-                    } else {
-                        if (!selectedStudentForCurriculum) return false;
-                        return item.allocated_to_student_id === selectedStudentForCurriculum.student_id;
-                    }
-                } else {
-                    if (item.classroom_id === classroomId) {
-                        if (curriculumTab === 'classwide') {
-                            if (!item.allocated_to_student_id) return true;
-                            return relevantStudentIds.has(item.allocated_to_student_id);
-                        } else {
-                            if (!selectedStudentForCurriculum) return false;
-                            return item.allocated_to_student_id === selectedStudentForCurriculum.student_id || !item.allocated_to_student_id;
-                        }
-                    } else if (item.allocated_to_student_id && relevantStudentIds.has(item.allocated_to_student_id)) {
-                        if (curriculumTab === 'classwide') return true;
-                        return selectedStudentForCurriculum && item.allocated_to_student_id === selectedStudentForCurriculum.student_id;
-                    }
-                    return false;
+                // Always include classwide allocations for this classroom (both permanent and temporary)
+                if (item.classroom_id === classroomId && !item.allocated_to_student_id) {
+                    return true;
                 }
+                if (classroom?.type === 'temporary') {
+                    return Boolean(item.allocated_to_student_id && relevantStudentIds.has(item.allocated_to_student_id));
+                }
+                if (item.classroom_id === classroomId) {
+                    return Boolean(item.allocated_to_student_id && relevantStudentIds.has(item.allocated_to_student_id));
+                }
+                if (item.allocated_to_student_id && relevantStudentIds.has(item.allocated_to_student_id)) {
+                    return true;
+                }
+                return false;
             })
             .sort((a, b) => {
                 if (!a.allocated_to_student_id && b.allocated_to_student_id) return -1;
@@ -3738,23 +3730,9 @@ export default function ClassroomDashboardPage({
     ): boolean => {
         if (!classroomId) return false;
 
-        const isIndividual = curriculumTab === 'individual' && !!selectedStudentForCurriculum;
-        const studentId = isIndividual ? selectedStudentForCurriculum.student_id : null;
-
         const isMatch = (a: any, targetType: 'module' | 'chapter' | 'lesson', id: string) => {
             if (a.classroom_id !== classroomId) return false;
-
-            if (isIndividual) {
-                // Individual context: available if allocated directly to this student or allocated classwide to this classroom
-                if (a.allocated_to_student_id !== studentId && a.allocated_to_student_id != null) {
-                    return false;
-                }
-            } else {
-                // Classwide context: directly ADDED only if classwide to this classroom
-                if (a.allocated_to_student_id != null) {
-                    return false;
-                }
-            }
+            if (a.allocated_to_student_id != null) return false;
 
             if (targetType === 'module') return a.module_id === id;
             if (targetType === 'chapter') return a.chapter_id === id;
@@ -4681,22 +4659,76 @@ export default function ClassroomDashboardPage({
         }
     };
 
+    // 1-Click per-student lock/unlock handler (optimistic UI + real DB verification, zero silent failures)
+    const handleToggleStudentLessonLock = async (
+        studentId: string,
+        lessonId: string,
+        newStatus: 'locked' | 'unlocked' | 'completed'
+    ) => {
+        if (!classroomId || !studentId || !lessonId) return;
+        const busyKey = `${studentId}_${lessonId}`;
+        setIsUpdatingProgress(busyKey);
+
+        const previousProgress = studentProgress;
+        const existingRow = studentProgress.find(p => p.student_id === studentId && p.lesson_id === lessonId);
+        const effectiveRoomId = (classroom?.type === 'temporary' && existingRow?.classroom_id)
+            ? existingRow.classroom_id
+            : classroomId;
+
+        const nextRow = {
+            student_id: studentId,
+            classroom_id: effectiveRoomId,
+            lesson_id: lessonId,
+            status: newStatus,
+            unlocked_by: 'manual',
+            unlocked_at: newStatus !== 'locked' ? (existingRow?.unlocked_at || new Date().toISOString()) : null,
+            completed_at: newStatus === 'completed' ? (existingRow?.completed_at || new Date().toISOString()) : null
+        };
+
+        // Instant optimistic update
+        setStudentProgress(prev => {
+            const filtered = prev.filter(p => !(p.student_id === studentId && p.lesson_id === lessonId));
+            return [...filtered, nextRow];
+        });
+
+        try {
+            const { error } = await supabaseAuth
+                .from('student_topic_progress')
+                .upsert(nextRow, { onConflict: 'student_id,lesson_id' });
+
+            if (error) {
+                throw error;
+            }
+        } catch (err: any) {
+            // Revert optimistic update on real DB error — never fake success!
+            setStudentProgress(previousProgress);
+            console.error('[Curriculum] Failed to update student lock status:', err);
+            alert(`Failed to update lock status: ${err?.message || 'Please try again.'}`);
+        } finally {
+            setIsUpdatingProgress(null);
+        }
+    };
+
     const handleUpdatePacingState = async (
         targetType: 'level' | 'chapter' | 'topic',
         targetId: string,
         newStatus: 'locked' | 'unlocked' | 'completed',
-        forcedScope?: 'classwide' | 'individual'
+        forcedScope?: 'classwide' | 'individual',
+        specificStudentIds?: string[]
     ) => {
         if (!classroomId) return;
 
-        const activeStudentIds = [
+        // Always deduplicate student IDs to prevent Postgres ON CONFLICT duplicate-row errors
+        const activeStudentIds = Array.from(new Set([
             ...students.map(s => s.student_id),
             ...sessionOverrides.filter(o => o.override_date === attendanceDate).map(o => o.student_id)
-        ];
+        ].filter(Boolean)));
 
         const effectiveTab = forcedScope || curriculumTab;
         let targetStudentIds: string[] = [];
-        if (effectiveTab === 'classwide') {
+        if (specificStudentIds && specificStudentIds.length > 0) {
+            targetStudentIds = Array.from(new Set(specificStudentIds.filter(Boolean)));
+        } else if (effectiveTab === 'classwide') {
             targetStudentIds = activeStudentIds;
         } else {
             if (!selectedStudentForCurriculum) {
@@ -4707,7 +4739,7 @@ export default function ClassroomDashboardPage({
         }
 
         if (targetStudentIds.length === 0) {
-            alert('No active students to update.');
+            alert('No active students in this classroom to update.');
             return;
         }
 
@@ -4724,34 +4756,19 @@ export default function ClassroomDashboardPage({
             affectedLessonIds = [targetId];
         }
 
+        affectedLessonIds = Array.from(new Set(affectedLessonIds.filter(Boolean)));
         if (affectedLessonIds.length === 0) {
             return;
         }
 
-        if (newStatus === 'completed') {
-            if (curriculumTab === 'classwide') {
-                targetStudentIds = targetStudentIds.filter(studentId => {
-                    const statuses = getStudentStatuses(targetType, targetId);
-                    const match = statuses.find(s => s.studentId === studentId);
-                    return match && match.status !== 'not_allocated';
-                });
-
-                if (targetStudentIds.length === 0) {
-                    alert('No students in this class have this item allocated to them.');
-                    return;
-                }
-            }
-        }
-
         setIsUpdatingProgress(targetId);
 
-        const rows: any[] = [];
+        // Build deduplicated rows map keyed by student_id + lesson_id
+        const rowMap = new Map<string, any>();
         targetStudentIds.forEach(studentId => {
             affectedLessonIds.forEach(lessonId => {
-                if (newStatus === 'completed') {
-                    const isAlloc = getStudentStatuses('topic', lessonId).find(s => s.studentId === studentId)?.status !== 'not_allocated';
-                    if (!isAlloc) return;
-                }
+                const key = `${studentId}_${lessonId}`;
+                if (rowMap.has(key)) return;
 
                 const existingRow = studentProgress.find(p => p.student_id === studentId && p.lesson_id === lessonId);
                 const existingStatus = existingRow ? existingRow.status : 'locked';
@@ -4761,9 +4778,13 @@ export default function ClassroomDashboardPage({
                     status = 'completed';
                 }
 
-                rows.push({
+                const effectiveRoomId = (classroom?.type === 'temporary' && existingRow?.classroom_id)
+                    ? existingRow.classroom_id
+                    : classroomId;
+
+                rowMap.set(key, {
                     student_id: studentId,
-                    classroom_id: classroomId,
+                    classroom_id: effectiveRoomId,
                     lesson_id: lessonId,
                     status: status,
                     unlocked_by: 'manual',
@@ -4773,10 +4794,19 @@ export default function ClassroomDashboardPage({
             });
         });
 
+        const rows = Array.from(rowMap.values());
         if (rows.length === 0) {
             setIsUpdatingProgress(null);
             return;
         }
+
+        const previousProgress = studentProgress;
+        // Optimistic update
+        setStudentProgress(prev => {
+            const affectedPairs = new Set(rows.map(r => `${r.student_id}_${r.lesson_id}`));
+            const filtered = prev.filter(p => !affectedPairs.has(`${p.student_id}_${p.lesson_id}`));
+            return [...filtered, ...rows];
+        });
 
         try {
             const { error } = await supabaseAuth
@@ -4786,32 +4816,30 @@ export default function ClassroomDashboardPage({
                 });
 
             if (error) {
-                console.warn('[Pacing] Database upsert failed, updating in-memory only:', error.message);
-                setStudentProgress(prev => {
-                    const affectedPairs = new Set(rows.map(r => `${r.student_id}_${r.lesson_id}`));
-                    const filtered = prev.filter(p => !affectedPairs.has(`${p.student_id}_${p.lesson_id}`));
-                    return [...filtered, ...rows];
-                });
+                throw error;
+            }
+
+            // Re-sync from DB to guarantee 100% consistency
+            const studentIds = Array.from(new Set([
+                ...students.map(s => s.student_id),
+                ...sessionOverrides.map(o => o.student_id)
+            ].filter(Boolean)));
+            let progressQuery = supabaseAuth
+                .from('student_topic_progress')
+                .select('*');
+            if (studentIds.length > 0) {
+                progressQuery = progressQuery.in('student_id', studentIds);
             } else {
-                const studentIds = [
-                    ...students.map(s => s.student_id),
-                    ...sessionOverrides.map(o => o.student_id)
-                ];
-                let progressQuery = supabaseAuth
-                    .from('student_topic_progress')
-                    .select('*');
-                if (studentIds.length > 0) {
-                    progressQuery = progressQuery.in('student_id', studentIds);
-                } else {
-                    progressQuery = progressQuery.eq('classroom_id', classroomId);
-                }
-                const { data: progressData, error: fetchError } = await progressQuery;
-                if (fetchError) throw fetchError;
-                setStudentProgress(progressData || []);
+                progressQuery = progressQuery.eq('classroom_id', classroomId);
+            }
+            const { data: progressData, error: fetchError } = await progressQuery;
+            if (!fetchError && progressData) {
+                setStudentProgress(progressData);
             }
         } catch (err: any) {
+            setStudentProgress(previousProgress);
             console.error('Error saving pacing allocations:', err);
-            alert(`Failed to save pacing allocations: ${err.message || err}`);
+            alert(`Failed to update lock status: ${err?.message || 'Please try again.'}`);
         } finally {
             setIsUpdatingProgress(null);
         }
@@ -4825,38 +4853,11 @@ export default function ClassroomDashboardPage({
     ) => {
         if (!classroomId || !teacherProfile) return;
 
-        const activeStudentIds = [
+        // Deduplicated list of active students (can be empty — classroom curriculum can still be configured!)
+        const activeStudentIds = Array.from(new Set([
             ...students.map(s => s.student_id),
             ...sessionOverrides.filter(o => o.override_date === attendanceDate).map(o => o.student_id)
-        ];
-
-        if (activeStudentIds.length === 0) {
-            alert('No active students in this classroom to allocate to.');
-            return;
-        }
-
-        let targetStudentIds: string[] = [];
-        if (curriculumTab === 'classwide') {
-            targetStudentIds = activeStudentIds;
-        } else {
-            if (!selectedStudentForCurriculum) {
-                alert('Please select a student first.');
-                return;
-            }
-            targetStudentIds = [selectedStudentForCurriculum.student_id];
-        }
-
-        let allocateChapters = false;
-        let allocateLessons = false;
-
-        if (type === 'module') {
-            // Allocating from Level (module) automatically allocates all chapters and lessons under it.
-            allocateChapters = true;
-            allocateLessons = true;
-        } else if (type === 'chapter') {
-            // Allocating from Chapter automatically allocates all topics/lessons inside it.
-            allocateLessons = true;
-        }
+        ].filter(Boolean)));
 
         setImportingItemId(id);
         try {
@@ -4864,106 +4865,73 @@ export default function ClassroomDashboardPage({
                 { refType: type, refId: id }
             ];
 
-            if (type === 'module' && allocateChapters) {
+            let parentModuleIdForExpand: string | null = null;
+            let parentChapterIdForExpand: string | null = null;
+
+            if (type === 'module') {
+                parentModuleIdForExpand = id;
                 const chapters = courseChapters.filter(c => c.module_id === id);
                 chapters.forEach(c => {
                     itemsToAllocate.push({ refType: 'chapter', refId: c.id });
-                    if (allocateLessons) {
-                        const lessons = courseLessons.filter(l => l.chapter_id === c.id);
-                        lessons.forEach(l => {
-                            itemsToAllocate.push({ refType: 'lesson', refId: l.id });
-                        });
-                    }
+                    const lessons = courseLessons.filter(l => l.chapter_id === c.id);
+                    lessons.forEach(l => {
+                        itemsToAllocate.push({ refType: 'lesson', refId: l.id });
+                    });
                 });
-            } else if (type === 'chapter' && allocateLessons) {
+            } else if (type === 'chapter') {
+                parentChapterIdForExpand = id;
+                parentModuleIdForExpand = courseChapters.find(c => c.id === id)?.module_id || null;
                 const lessons = courseLessons.filter(l => l.chapter_id === id);
                 lessons.forEach(l => {
                     itemsToAllocate.push({ refType: 'lesson', refId: l.id });
                 });
+            } else if (type === 'lesson') {
+                const les = courseLessons.find(l => l.id === id);
+                parentChapterIdForExpand = les?.chapter_id || null;
+                if (parentChapterIdForExpand) {
+                    parentModuleIdForExpand = courseChapters.find(c => c.id === parentChapterIdForExpand)?.module_id || null;
+                }
             }
 
+            // Always insert clean classroom-level allocation (allocated_to_student_id: null) so it enters Classroom Curriculum
             const insertRows: any[] = [];
-
-            if (curriculumTab === 'classwide') {
-                // 1. Insert classwide allocations (allocated_to_student_id: null)
-                itemsToAllocate.forEach(item => {
-                    const isAlreadyClasswide = classroomInventoryAllocations.some(a => {
-                        const sameId = a.module_id === item.refId || a.chapter_id === item.refId || a.lesson_id === item.refId;
-                        return sameId && a.classroom_id === classroomId && !a.allocated_to_student_id;
-                    });
-                    if (!isAlreadyClasswide) {
-                        const row: any = {
-                            classroom_id: classroomId,
-                            allocated_by: teacherProfile.id,
-                            allocated_to_student_id: null
-                        };
-                        if (item.refType === 'module') row.module_id = item.refId;
-                        else if (item.refType === 'chapter') row.chapter_id = item.refId;
-                        else if (item.refType === 'lesson') row.lesson_id = item.refId;
-                        insertRows.push(row);
-                    }
+            itemsToAllocate.forEach(item => {
+                const isAlreadyClasswide = classroomInventoryAllocations.some(a => {
+                    const sameId = a.module_id === item.refId || a.chapter_id === item.refId || a.lesson_id === item.refId;
+                    return sameId && a.classroom_id === classroomId && !a.allocated_to_student_id;
                 });
-
-                // 2. Insert for active enrolled students
-                targetStudentIds.forEach(studentId => {
-                    itemsToAllocate.forEach(item => {
-                        const isAlready = classroomInventoryAllocations.some(a => {
-                            const sameId = a.module_id === item.refId || a.chapter_id === item.refId || a.lesson_id === item.refId;
-                            return sameId && a.classroom_id === classroomId && a.allocated_to_student_id === studentId;
-                        });
-                        if (!isAlready) {
-                            const row: any = {
-                                classroom_id: classroomId,
-                                allocated_by: teacherProfile.id,
-                                allocated_to_student_id: studentId
-                            };
-                            if (item.refType === 'module') row.module_id = item.refId;
-                            else if (item.refType === 'chapter') row.chapter_id = item.refId;
-                            else if (item.refType === 'lesson') row.lesson_id = item.refId;
-                            insertRows.push(row);
-                        }
-                    });
-                });
-            } else {
-                // Individual student allocation
-                targetStudentIds.forEach(studentId => {
-                    itemsToAllocate.forEach(item => {
-                        const isAlready = classroomInventoryAllocations.some(a => {
-                            const sameId = a.module_id === item.refId || a.chapter_id === item.refId || a.lesson_id === item.refId;
-                            return sameId && a.classroom_id === classroomId && a.allocated_to_student_id === studentId;
-                        });
-                        if (!isAlready) {
-                            const row: any = {
-                                classroom_id: classroomId,
-                                allocated_by: teacherProfile.id,
-                                allocated_to_student_id: studentId
-                            };
-                            if (item.refType === 'module') row.module_id = item.refId;
-                            else if (item.refType === 'chapter') row.chapter_id = item.refId;
-                            else if (item.refType === 'lesson') row.lesson_id = item.refId;
-                            insertRows.push(row);
-                        }
-                    });
-                });
-            }
+                if (!isAlreadyClasswide) {
+                    const row: any = {
+                        classroom_id: classroomId,
+                        allocated_by: teacherProfile.id,
+                        allocated_to_student_id: null
+                    };
+                    if (item.refType === 'module') row.module_id = item.refId;
+                    else if (item.refType === 'chapter') row.chapter_id = item.refId;
+                    else if (item.refType === 'lesson') row.lesson_id = item.refId;
+                    insertRows.push(row);
+                }
+            });
 
             if (insertRows.length > 0) {
                 const { error } = await supabaseAuth
                     .from('classroom_inventory_allocation')
                     .insert(insertRows);
                 if (error) throw error;
+            }
 
-                // Also insert default locked progress records for all allocated lessons for active students
-                const lessonItems = itemsToAllocate.filter(i => i.refType === 'lesson');
-                const progressRows: any[] = [];
-                targetStudentIds.forEach(studentId => {
-                    lessonItems.forEach(item => {
-                        const existing = studentProgress.find(p => p.student_id === studentId && p.lesson_id === item.refId);
+            // Insert default LOCKED progress rows for any active students who don't yet have a progress record for these lessons
+            const lessonIds = Array.from(new Set(itemsToAllocate.filter(i => i.refType === 'lesson').map(i => i.refId)));
+            if (activeStudentIds.length > 0 && lessonIds.length > 0) {
+                const progressRowMap = new Map<string, any>();
+                activeStudentIds.forEach(studentId => {
+                    lessonIds.forEach(lessonId => {
+                        const existing = studentProgress.find(p => p.student_id === studentId && p.lesson_id === lessonId);
                         if (!existing) {
-                            progressRows.push({
+                            progressRowMap.set(`${studentId}_${lessonId}`, {
                                 student_id: studentId,
                                 classroom_id: classroomId,
-                                lesson_id: item.refId,
+                                lesson_id: lessonId,
                                 status: 'locked',
                                 unlocked_by: 'system',
                                 unlocked_at: null,
@@ -4973,20 +4941,34 @@ export default function ClassroomDashboardPage({
                     });
                 });
 
+                const progressRows = Array.from(progressRowMap.values());
                 if (progressRows.length > 0) {
                     const { error: progErr } = await supabaseAuth
                         .from('student_topic_progress')
                         .upsert(progressRows, { onConflict: 'student_id,lesson_id' });
                     if (progErr) {
                         console.warn('Could not insert default locked progress:', progErr.message);
+                    } else {
+                        setStudentProgress(prev => {
+                            const keys = new Set(progressRows.map(r => `${r.student_id}_${r.lesson_id}`));
+                            const filtered = prev.filter(p => !keys.has(`${p.student_id}_${p.lesson_id}`));
+                            return [...filtered, ...progressRows];
+                        });
                     }
                 }
             }
 
+            // Refresh classroom allocations & auto-expand the newly added module/chapter so it is immediately visible!
             await fetchCurriculumAllocations();
-        } catch (err) {
+            if (parentModuleIdForExpand) {
+                setExpandedModules(prev => ({ ...prev, [parentModuleIdForExpand!]: true }));
+            }
+            if (parentChapterIdForExpand) {
+                setExpandedChapters(prev => ({ ...prev, [parentChapterIdForExpand!]: true }));
+            }
+        } catch (err: any) {
             console.error('Failed to allocate item:', err);
-            alert('Failed to allocate item from inventory.');
+            alert(`Failed to add item from inventory: ${err?.message || 'Please try again.'}`);
         } finally {
             setImportingItemId(null);
         }
@@ -5018,9 +5000,6 @@ export default function ClassroomDashboardPage({
         }
 
         if (!item || !item.id) return;
-
-        const itemName = item.title || (type === 'level' ? 'Level' : (type === 'chapter' ? 'Chapter' : 'Topic'));
-        if (!window.confirm(`Are you sure you want to remove "${itemName}" from this classroom?`)) return;
 
         const itemId = item.id;
         setDeletingAssignmentId(itemId);
@@ -6184,6 +6163,8 @@ export default function ClassroomDashboardPage({
                             syllabusLessons={syllabusLessons}
                             setIsInventoryDrawerOpen={setIsInventoryDrawerOpen}
                             handleUpdatePacingState={handleUpdatePacingState}
+                            handleToggleStudentLessonLock={handleToggleStudentLessonLock}
+                            studentProgress={studentProgress}
                             getClassSummary={getClassSummary}
                             getStudentStatuses={getStudentStatuses}
                             getIsLocked={getIsLocked}
