@@ -4359,22 +4359,16 @@ export default function ClassroomDashboardPage({
     }, [curriculumTab, selectedStudentForCurriculum, sourceCurriculum]);
 
     const handleExpandAllCurriculum = () => {
-        setExpandedHeadlines({});
-        setExpandedModules({});
-        setExpandedChapters({});
-    };
-
-    const handleCollapseAllCurriculum = () => {
         const headlines: Record<string, boolean> = {};
         const modules: Record<string, boolean> = {};
         const chapters: Record<string, boolean> = {};
 
         visibleCurriculum.forEach(group => {
-            headlines[group.categoryName] = false;
+            headlines[group.categoryName] = true;
             group.modules.forEach((mod: any) => {
-                modules[mod.id] = false;
-                mod.chapters.forEach((chap: any) => {
-                    chapters[chap.id] = false;
+                modules[mod.id] = true;
+                (mod.chapters || []).forEach((chap: any) => {
+                    chapters[chap.id] = true;
                 });
             });
         });
@@ -4382,6 +4376,12 @@ export default function ClassroomDashboardPage({
         setExpandedHeadlines(headlines);
         setExpandedModules(modules);
         setExpandedChapters(chapters);
+    };
+
+    const handleCollapseAllCurriculum = () => {
+        setExpandedHeadlines({});
+        setExpandedModules({});
+        setExpandedChapters({});
     };
 
     const handleToggleTopicLock = async (studentId: string, lessonId: string, newStatus: 'locked' | 'unlocked' | 'completed') => {

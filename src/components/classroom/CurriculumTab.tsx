@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import {
     Sparkles, Plus, BookOpen, Search, X,
-    ChevronDown, ChevronUp, Trash2, Loader2, Film, Music,
+    ChevronDown, ChevronUp, ChevronRight, Trash2, Loader2, Film, Music,
     FileText, Lock, Unlock, CheckCircle, Users, Eye
 } from 'lucide-react';
 import { getCurriculumMediaInfo } from '../../lib/curriculum-media';
@@ -181,9 +181,10 @@ export default function CurriculumTab({
         }
     };
 
+    const hasSearch = curriculumSearchQuery.trim().length > 0;
     const isEmpty = hasAssignedCurriculum !== undefined
         ? !hasAssignedCurriculum
-        : (visibleCurriculum.length === 0 && !curriculumSearchQuery.trim());
+        : (visibleCurriculum.length === 0 && !hasSearch);
 
     return (
         <div className="max-w-7xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-300 text-left space-y-5">
@@ -346,10 +347,10 @@ export default function CurriculumTab({
                         /* Curriculum Tree */
                         <div className="space-y-5">
                             {visibleCurriculum.map((group: any) => {
-                                const isGroupOpen = expandedHeadlines[group.categoryName] !== false;
+                                const isGroupOpen = hasSearch ? true : expandedHeadlines[group.categoryName] !== false;
 
                                 return (
-                                    <div key={group.categoryName} className="space-y-3">
+                                    <div key={group.categoryName} className="space-y-2.5">
                                         {/* Category Header */}
                                         <button
                                             type="button"
@@ -359,9 +360,11 @@ export default function CurriculumTab({
                                                     [group.categoryName]: !isGroupOpen
                                                 }))
                                             }
+                                            aria-expanded={isGroupOpen}
                                             className="w-full flex items-center justify-between px-2 py-1 text-left cursor-pointer group"
                                         >
                                             <div className="flex items-center gap-2">
+                                                <ChevronRight className={`size-4 text-amber-500 transition-transform duration-200 ${isGroupOpen ? 'rotate-90' : ''}`} />
                                                 <span className="text-xs font-black uppercase tracking-widest text-amber-600 dark:text-[#ecb613]">
                                                     {group.categoryName}
                                                 </span>
@@ -369,18 +372,14 @@ export default function CurriculumTab({
                                                     {group.modules.length} {group.modules.length === 1 ? 'Module' : 'Modules'}
                                                 </span>
                                             </div>
-                                            {isGroupOpen ? (
-                                                <ChevronUp className="size-4 text-slate-400 group-hover:text-slate-700" />
-                                            ) : (
-                                                <ChevronDown className="size-4 text-slate-400 group-hover:text-slate-700" />
-                                            )}
                                         </button>
 
                                         {isGroupOpen && (
                                             <div className="space-y-3">
                                                 {group.modules.map((mod: any) => {
-                                                    const isModOpen = !!expandedModules[mod.id];
-                                                    const modLessons = (mod.chapters || []).flatMap((c: any) => c.lessons || []);
+                                                    const isModOpen = hasSearch ? true : !!expandedModules[mod.id];
+                                                    const modChapters = mod.chapters || [];
+                                                    const modLessons = modChapters.flatMap((c: any) => c.lessons || []);
                                                     const isModBusy = isUpdatingProgress === mod.id;
                                                     const isModDeleting = deletingAssignmentId === mod.id;
                                                     const modRemoveKey = `level_${mod.id}`;
@@ -399,19 +398,40 @@ export default function CurriculumTab({
                                                     return (
                                                         <div
                                                             key={mod.id}
-                                                            className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden"
+                                                            className={`rounded-2xl bg-white dark:bg-slate-900 border transition-colors shadow-2xs overflow-hidden ${
+                                                                isModOpen
+                                                                    ? 'border-amber-300/80 dark:border-amber-500/40'
+                                                                    : 'border-slate-200 dark:border-slate-800'
+                                                            }`}
                                                         >
-                                                            {/* Module Header */}
+                                                            {/* Level 1: Module Header */}
                                                             <div
-                                                                onClick={() =>
-                                                                    setExpandedModules(prev => ({
-                                                                        ...prev,
-                                                                        [mod.id]: !isModOpen
-                                                                    }))
-                                                                }
-                                                                className="px-4 py-3.5 bg-slate-50/70 dark:bg-slate-900/80 hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition-colors flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"
+                                                                onClick={() => {
+                                                                    setExpandedModules(isModOpen ? {} : { [mod.id]: true });
+                                                                    setExpandedChapters({});
+                                                                }}
+                                                                role="button"
+                                                                tabIndex={0}
+                                                                aria-expanded={isModOpen}
+                                                                onKeyDown={(e) => {
+                                                                    if (e.key === 'Enter' || e.key === ' ') {
+                                                                        e.preventDefault();
+                                                                        setExpandedModules(isModOpen ? {} : { [mod.id]: true });
+                                                                        setExpandedChapters({});
+                                                                    }
+                                                                }}
+                                                                className={`px-4 py-3.5 transition-colors flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none ${
+                                                                    isModOpen
+                                                                        ? 'bg-amber-50/50 dark:bg-amber-950/15 hover:bg-amber-50/80 dark:hover:bg-amber-950/25'
+                                                                        : 'bg-slate-50/70 dark:bg-slate-900/80 hover:bg-slate-100/80 dark:hover:bg-slate-800/70'
+                                                                }`}
                                                             >
                                                                 <div className="flex items-center gap-3 min-w-0 flex-1">
+                                                                    <ChevronRight
+                                                                        className={`size-4 shrink-0 transition-transform duration-200 ${
+                                                                            isModOpen ? 'rotate-90 text-amber-600 dark:text-[#ecb613]' : 'text-slate-400'
+                                                                        }`}
+                                                                    />
                                                                     <div className="size-8 rounded-xl bg-amber-500/15 border border-amber-500/20 flex items-center justify-center text-amber-600 dark:text-[#ecb613] shrink-0">
                                                                         <BookOpen className="size-4" />
                                                                     </div>
@@ -419,10 +439,10 @@ export default function CurriculumTab({
                                                                         <h3 className="text-sm font-black text-slate-900 dark:text-white truncate">
                                                                             {mod.title}
                                                                         </h3>
-                                                                        <div className="flex items-center gap-2 mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                                                                            <span>{(mod.chapters || []).length} chapters</span>
+                                                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                                                            <span>{modChapters.length} {modChapters.length === 1 ? 'chapter' : 'chapters'}</span>
                                                                             <span>·</span>
-                                                                            <span>{modLessons.length} topics</span>
+                                                                            <span>{modLessons.length} {modLessons.length === 1 ? 'topic' : 'topics'}</span>
                                                                             {visibleStudents.length > 0 && modLessons.length > 0 && (
                                                                                 <>
                                                                                     <span>·</span>
@@ -476,225 +496,271 @@ export default function CurriculumTab({
                                                                         {isModDeleting ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
                                                                         {confirmRemoveKey === modRemoveKey && <span>Confirm?</span>}
                                                                     </button>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => setExpandedModules(prev => ({ ...prev, [mod.id]: !isModOpen }))}
-                                                                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-                                                                        aria-label={isModOpen ? 'Collapse module' : 'Expand module'}
-                                                                    >
-                                                                        {isModOpen ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
-                                                                    </button>
                                                                 </div>
                                                             </div>
 
-                                                            {/* Chapters List */}
+                                                            {/* Level 2: Chapters List (Child of Module) */}
                                                             {isModOpen && (
-                                                                <div className="p-3 sm:p-4 space-y-3 border-t border-slate-100 dark:border-slate-800">
-                                                                    {(mod.chapters || []).map((chap: any) => {
-                                                                        const isChapOpen = expandedChapters[chap.id] !== false;
-                                                                        const chapLessons = chap.lessons || [];
-                                                                        const isChapBusy = isUpdatingProgress === chap.id;
-                                                                        const isChapDeleting = deletingAssignmentId === chap.id;
-                                                                        const chapRemoveKey = `chapter_${chap.id}`;
+                                                                <div className="px-3 sm:px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-950/20">
+                                                                    {modChapters.length === 0 ? (
+                                                                        <p className="text-xs text-slate-400 py-2 pl-4">No chapters added in this module.</p>
+                                                                    ) : (
+                                                                        <div className="border-l-2 border-amber-300/60 dark:border-amber-500/30 pl-3 sm:pl-4 space-y-2.5">
+                                                                            {modChapters.map((chap: any, chapIdx: number) => {
+                                                                                const isChapOpen = hasSearch ? true : !!expandedChapters[chap.id];
+                                                                                const chapLessons = chap.lessons || [];
+                                                                                const chapNum = chap.chapter_number ?? (chapIdx + 1);
+                                                                                const isChapBusy = isUpdatingProgress === chap.id;
+                                                                                const isChapDeleting = deletingAssignmentId === chap.id;
+                                                                                const chapRemoveKey = `chapter_${chap.id}`;
 
-                                                                        return (
-                                                                            <div
-                                                                                key={chap.id}
-                                                                                className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30 overflow-hidden"
-                                                                            >
-                                                                                {/* Chapter Header */}
-                                                                                <div
-                                                                                    onClick={() =>
-                                                                                        setExpandedChapters(prev => ({
-                                                                                            ...prev,
-                                                                                            [chap.id]: !isChapOpen
-                                                                                        }))
-                                                                                    }
-                                                                                    className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 cursor-pointer hover:bg-slate-100/60 dark:hover:bg-slate-900/60 transition-colors select-none"
-                                                                                >
-                                                                                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                                                                                        {isChapOpen ? (
-                                                                                            <ChevronDown className="size-4 text-amber-500 shrink-0" />
-                                                                                        ) : (
-                                                                                            <ChevronUp className="size-4 text-slate-400 shrink-0" />
-                                                                                        )}
-                                                                                        <h4 className="text-xs font-black text-slate-800 dark:text-slate-100 truncate">
-                                                                                            {chap.title}
-                                                                                        </h4>
-                                                                                        <span className="text-[10px] font-bold text-slate-400 shrink-0">
-                                                                                            ({chapLessons.length})
-                                                                                        </span>
-                                                                                    </div>
+                                                                                let chapUnlockedCount = 0;
+                                                                                const chapTotalPairs = chapLessons.length * visibleStudents.length;
+                                                                                chapLessons.forEach((l: any) => {
+                                                                                    visibleStudents.forEach(s => {
+                                                                                        if (getStudentLessonStatus(s.student_id, l.id) !== 'locked') {
+                                                                                            chapUnlockedCount++;
+                                                                                        }
+                                                                                    });
+                                                                                });
 
-                                                                                    <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
-                                                                                        {visibleStudents.length > 0 && chapLessons.length > 0 && (
-                                                                                            <>
-                                                                                                <button
-                                                                                                    type="button"
-                                                                                                    disabled={isChapBusy}
-                                                                                                    onClick={() => handleBulkAction('chapter', chap.id, 'unlocked')}
-                                                                                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold border border-emerald-200/70 dark:border-emerald-800/40 cursor-pointer disabled:opacity-50"
-                                                                                                >
-                                                                                                    {isChapBusy ? <Loader2 className="size-2.5 animate-spin" /> : <Unlock className="size-2.5" />}
-                                                                                                    <span>Unlock All</span>
-                                                                                                </button>
-                                                                                                <button
-                                                                                                    type="button"
-                                                                                                    disabled={isChapBusy}
-                                                                                                    onClick={() => handleBulkAction('chapter', chap.id, 'locked')}
-                                                                                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold border border-slate-200 dark:border-slate-700 cursor-pointer disabled:opacity-50"
-                                                                                                >
-                                                                                                    <Lock className="size-2.5" />
-                                                                                                    <span>Lock All</span>
-                                                                                                </button>
-                                                                                            </>
-                                                                                        )}
-                                                                                        <button
-                                                                                            type="button"
-                                                                                            disabled={isChapDeleting}
-                                                                                            onClick={() => handleConfirmRemove('chapter', chap)}
-                                                                                            onMouseLeave={() => { if (confirmRemoveKey === chapRemoveKey) setConfirmRemoveKey(null); }}
-                                                                                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
-                                                                                                confirmRemoveKey === chapRemoveKey
-                                                                                                    ? 'bg-rose-600 text-white border-rose-600'
-                                                                                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600'
+                                                                                return (
+                                                                                    <div
+                                                                                        key={chap.id}
+                                                                                        className={`rounded-xl border transition-colors overflow-hidden ${
+                                                                                            isChapOpen
+                                                                                                ? 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xs'
+                                                                                                : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/70'
+                                                                                        }`}
+                                                                                    >
+                                                                                        {/* Chapter Header */}
+                                                                                        <div
+                                                                                            onClick={() =>
+                                                                                                setExpandedChapters(isChapOpen ? {} : { [chap.id]: true })
+                                                                                            }
+                                                                                            role="button"
+                                                                                            tabIndex={0}
+                                                                                            aria-expanded={isChapOpen}
+                                                                                            onKeyDown={(e) => {
+                                                                                                if (e.key === 'Enter' || e.key === ' ') {
+                                                                                                    e.preventDefault();
+                                                                                                    setExpandedChapters(isChapOpen ? {} : { [chap.id]: true });
+                                                                                                }
+                                                                                            }}
+                                                                                            className={`px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 cursor-pointer transition-colors select-none ${
+                                                                                                isChapOpen
+                                                                                                    ? 'bg-slate-50/90 dark:bg-slate-800/50 hover:bg-slate-100/80 dark:hover:bg-slate-800/70'
+                                                                                                    : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                                                                                             }`}
-                                                                                            title="Remove chapter from classroom"
                                                                                         >
-                                                                                            {isChapDeleting ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />}
-                                                                                            {confirmRemoveKey === chapRemoveKey && <span>Confirm?</span>}
-                                                                                        </button>
-                                                                                    </div>
-                                                                                </div>
+                                                                                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                                                                <ChevronRight
+                                                                                                    className={`size-4 shrink-0 transition-transform duration-200 ${
+                                                                                                        isChapOpen ? 'rotate-90 text-amber-500' : 'text-slate-400'
+                                                                                                    }`}
+                                                                                                />
+                                                                                                <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-amber-500/12 dark:bg-amber-500/15 border border-amber-500/25 text-[10px] font-black text-amber-700 dark:text-[#ecb613] tracking-wide shrink-0 tabular-nums">
+                                                                                                    Ch {chapNum}
+                                                                                                </span>
+                                                                                                <div className="min-w-0 flex-1">
+                                                                                                    <h4 className="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">
+                                                                                                        {chap.title}
+                                                                                                    </h4>
+                                                                                                    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-400 mt-0.5">
+                                                                                                        <span>{chapLessons.length} {chapLessons.length === 1 ? 'topic' : 'topics'}</span>
+                                                                                                        {visibleStudents.length > 0 && chapLessons.length > 0 && (
+                                                                                                            <>
+                                                                                                                <span>·</span>
+                                                                                                                <span className={chapUnlockedCount > 0 ? 'text-emerald-600 dark:text-emerald-400 font-bold' : ''}>
+                                                                                                                    {chapUnlockedCount}/{chapTotalPairs} unlocked
+                                                                                                                </span>
+                                                                                                            </>
+                                                                                                        )}
+                                                                                                    </div>
+                                                                                                </div>
+                                                                                            </div>
 
-                                                                                {/* Lessons / Topics List */}
-                                                                                {isChapOpen && (
-                                                                                    <div className="divide-y divide-slate-100 dark:divide-slate-800/80 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900">
-                                                                                        {chapLessons.map((lesson: any) => {
-                                                                                            const media = getCurriculumMediaInfo(lesson);
-                                                                                            const isLessonBusy = isUpdatingProgress === lesson.id;
-                                                                                            const isLessonDeleting = deletingAssignmentId === lesson.id;
-                                                                                            const lessonRemoveKey = `topic_${lesson.id}`;
-
-                                                                                            return (
-                                                                                                <div key={lesson.id} className="p-3.5 space-y-2.5 hover:bg-slate-50/60 dark:hover:bg-slate-800/20 transition-colors">
-                                                                                                    {/* Lesson Top Row */}
-                                                                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                                                            <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
+                                                                                                {visibleStudents.length > 0 && chapLessons.length > 0 && (
+                                                                                                    <>
                                                                                                         <button
                                                                                                             type="button"
-                                                                                                            onClick={() => setSelectedTopic(lesson)}
-                                                                                                            className="flex items-center gap-2.5 min-w-0 flex-1 text-left group cursor-pointer"
+                                                                                                            disabled={isChapBusy}
+                                                                                                            onClick={() => handleBulkAction('chapter', chap.id, 'unlocked')}
+                                                                                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold border border-emerald-200/70 dark:border-emerald-800/40 cursor-pointer disabled:opacity-50"
                                                                                                         >
-                                                                                                            <div className="size-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
-                                                                                                                {media.isVideo ? (
-                                                                                                                    <Film className="size-3.5 text-rose-500" />
-                                                                                                                ) : media.isAudio ? (
-                                                                                                                    <Music className="size-3.5 text-amber-500" />
-                                                                                                                ) : media.isPdf ? (
-                                                                                                                    <FileText className="size-3.5 text-blue-500" />
-                                                                                                                ) : (
-                                                                                                                    <BookOpen className="size-3.5 text-slate-400" />
-                                                                                                                )}
-                                                                                                            </div>
-                                                                                                            <span className="text-xs font-bold text-slate-800 dark:text-slate-100 group-hover:text-[#ecb613] transition-colors truncate">
-                                                                                                                {lesson.title}
-                                                                                                            </span>
-                                                                                                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                                                                                                                <Eye className="size-3" />
-                                                                                                                Preview
-                                                                                                            </span>
+                                                                                                            {isChapBusy ? <Loader2 className="size-2.5 animate-spin" /> : <Unlock className="size-2.5" />}
+                                                                                                            <span>Unlock All</span>
                                                                                                         </button>
+                                                                                                        <button
+                                                                                                            type="button"
+                                                                                                            disabled={isChapBusy}
+                                                                                                            onClick={() => handleBulkAction('chapter', chap.id, 'locked')}
+                                                                                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold border border-slate-200 dark:border-slate-700 cursor-pointer disabled:opacity-50"
+                                                                                                        >
+                                                                                                            <Lock className="size-2.5" />
+                                                                                                            <span>Lock All</span>
+                                                                                                        </button>
+                                                                                                    </>
+                                                                                                )}
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    disabled={isChapDeleting}
+                                                                                                    onClick={() => handleConfirmRemove('chapter', chap)}
+                                                                                                    onMouseLeave={() => { if (confirmRemoveKey === chapRemoveKey) setConfirmRemoveKey(null); }}
+                                                                                                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                                                                                                        confirmRemoveKey === chapRemoveKey
+                                                                                                            ? 'bg-rose-600 text-white border-rose-600'
+                                                                                                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600'
+                                                                                                    }`}
+                                                                                                    title="Remove chapter from classroom"
+                                                                                                >
+                                                                                                    {isChapDeleting ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />}
+                                                                                                    {confirmRemoveKey === chapRemoveKey && <span>Confirm?</span>}
+                                                                                                </button>
+                                                                                            </div>
+                                                                                        </div>
 
-                                                                                                        <div className="flex items-center gap-1.5 shrink-0">
-                                                                                                            {visibleStudents.length > 1 && (
-                                                                                                                <>
-                                                                                                                    <button
-                                                                                                                        type="button"
-                                                                                                                        disabled={isLessonBusy}
-                                                                                                                        onClick={() => handleBulkAction('topic', lesson.id, 'unlocked')}
-                                                                                                                        className="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold border border-emerald-200/70 dark:border-emerald-800/40 cursor-pointer disabled:opacity-50"
-                                                                                                                        title="Unlock for all students"
-                                                                                                                    >
-                                                                                                                        Unlock All
-                                                                                                                    </button>
-                                                                                                                    <button
-                                                                                                                        type="button"
-                                                                                                                        disabled={isLessonBusy}
-                                                                                                                        onClick={() => handleBulkAction('topic', lesson.id, 'locked')}
-                                                                                                                        className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold border border-slate-200 dark:border-slate-700 cursor-pointer disabled:opacity-50"
-                                                                                                                        title="Lock for all students"
-                                                                                                                    >
-                                                                                                                        Lock All
-                                                                                                                    </button>
-                                                                                                                </>
-                                                                                                            )}
-                                                                                                            <button
-                                                                                                                type="button"
-                                                                                                                disabled={isLessonDeleting}
-                                                                                                                onClick={() => handleConfirmRemove('topic', lesson)}
-                                                                                                                onMouseLeave={() => { if (confirmRemoveKey === lessonRemoveKey) setConfirmRemoveKey(null); }}
-                                                                                                                className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md border text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
-                                                                                                                    confirmRemoveKey === lessonRemoveKey
-                                                                                                                        ? 'bg-rose-600 text-white border-rose-600'
-                                                                                                                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600'
-                                                                                                                }`}
-                                                                                                                title="Remove topic from classroom"
-                                                                                                            >
-                                                                                                                {isLessonDeleting ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />}
-                                                                                                                {confirmRemoveKey === lessonRemoveKey && <span>Confirm?</span>}
-                                                                                                            </button>
-                                                                                                        </div>
+                                                                                        {/* Level 3: Topics List (Child of Chapter) */}
+                                                                                        {isChapOpen && (
+                                                                                            <div className="border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-4 py-2.5">
+                                                                                                {chapLessons.length === 0 ? (
+                                                                                                    <p className="text-[11px] text-slate-400 py-1.5 pl-3">No topics added in this chapter.</p>
+                                                                                                ) : (
+                                                                                                    <div className="border-l-2 border-slate-200 dark:border-slate-700/80 pl-3 sm:pl-3.5 divide-y divide-slate-100 dark:divide-slate-800/80">
+                                                                                                        {chapLessons.map((lesson: any, lessonIdx: number) => {
+                                                                                                            const media = getCurriculumMediaInfo(lesson);
+                                                                                                            const topicNum = lesson.lesson_number ?? (lessonIdx + 1);
+                                                                                                            const isLessonBusy = isUpdatingProgress === lesson.id;
+                                                                                                            const isLessonDeleting = deletingAssignmentId === lesson.id;
+                                                                                                            const lessonRemoveKey = `topic_${lesson.id}`;
+
+                                                                                                            return (
+                                                                                                                <div key={lesson.id} className="py-2.5 first:pt-1 last:pb-1 space-y-2 hover:bg-slate-50/50 dark:hover:bg-slate-800/20 rounded-lg px-2 -mx-2 transition-colors">
+                                                                                                                    {/* Topic Top Row */}
+                                                                                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                                                                                        <button
+                                                                                                                            type="button"
+                                                                                                                            onClick={() => setSelectedTopic(lesson)}
+                                                                                                                            className="flex items-center gap-2 min-w-0 flex-1 text-left group cursor-pointer"
+                                                                                                                        >
+                                                                                                                            <span className="inline-flex items-center justify-center min-w-[34px] px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[10px] font-black text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+                                                                                                                                {chapNum}.{topicNum}
+                                                                                                                            </span>
+                                                                                                                            <div className="size-6 rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                                                                                                                                {media.isVideo ? (
+                                                                                                                                    <Film className="size-3.5 text-rose-500" />
+                                                                                                                                ) : media.isAudio ? (
+                                                                                                                                    <Music className="size-3.5 text-amber-500" />
+                                                                                                                                ) : media.isPdf ? (
+                                                                                                                                    <FileText className="size-3.5 text-blue-500" />
+                                                                                                                                ) : (
+                                                                                                                                    <BookOpen className="size-3.5 text-slate-400" />
+                                                                                                                                )}
+                                                                                                                            </div>
+                                                                                                                            <span className="text-xs font-bold text-slate-800 dark:text-slate-100 group-hover:text-[#ecb613] transition-colors truncate">
+                                                                                                                                {lesson.title}
+                                                                                                                            </span>
+                                                                                                                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                                                                                                                                <Eye className="size-3" />
+                                                                                                                                Preview
+                                                                                                                            </span>
+                                                                                                                        </button>
+
+                                                                                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                                                                                            {visibleStudents.length > 1 && (
+                                                                                                                                <>
+                                                                                                                                    <button
+                                                                                                                                        type="button"
+                                                                                                                                        disabled={isLessonBusy}
+                                                                                                                                        onClick={() => handleBulkAction('topic', lesson.id, 'unlocked')}
+                                                                                                                                        className="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold border border-emerald-200/70 dark:border-emerald-800/40 cursor-pointer disabled:opacity-50"
+                                                                                                                                        title="Unlock for all students"
+                                                                                                                                    >
+                                                                                                                                        Unlock All
+                                                                                                                                    </button>
+                                                                                                                                    <button
+                                                                                                                                        type="button"
+                                                                                                                                        disabled={isLessonBusy}
+                                                                                                                                        onClick={() => handleBulkAction('topic', lesson.id, 'locked')}
+                                                                                                                                        className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold border border-slate-200 dark:border-slate-700 cursor-pointer disabled:opacity-50"
+                                                                                                                                        title="Lock for all students"
+                                                                                                                                    >
+                                                                                                                                        Lock All
+                                                                                                                                    </button>
+                                                                                                                                </>
+                                                                                                                            )}
+                                                                                                                            <button
+                                                                                                                                type="button"
+                                                                                                                                disabled={isLessonDeleting}
+                                                                                                                                onClick={() => handleConfirmRemove('topic', lesson)}
+                                                                                                                                onMouseLeave={() => { if (confirmRemoveKey === lessonRemoveKey) setConfirmRemoveKey(null); }}
+                                                                                                                                className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md border text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                                                                                                                                    confirmRemoveKey === lessonRemoveKey
+                                                                                                                                        ? 'bg-rose-600 text-white border-rose-600'
+                                                                                                                                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600'
+                                                                                                                                }`}
+                                                                                                                                title="Remove topic from classroom"
+                                                                                                                            >
+                                                                                                                                {isLessonDeleting ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />}
+                                                                                                                                {confirmRemoveKey === lessonRemoveKey && <span>Confirm?</span>}
+                                                                                                                            </button>
+                                                                                                                        </div>
+                                                                                                                    </div>
+
+                                                                                                                    {/* 1-Click Per-Student Lock / Unlock Pills */}
+                                                                                                                    {visibleStudents.length > 0 && (
+                                                                                                                        <div className="flex flex-wrap items-center gap-1.5 pl-10">
+                                                                                                                            {visibleStudents.map(student => {
+                                                                                                                                const status = getStudentLessonStatus(student.student_id, lesson.id);
+                                                                                                                                const pillBusy = isUpdatingProgress === `${student.student_id}_${lesson.id}` || isLessonBusy;
+
+                                                                                                                                let pillClasses = 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700';
+                                                                                                                                let icon = <Lock className="size-3 shrink-0" />;
+                                                                                                                                let tooltip = `Locked for ${student.name} — click to unlock`;
+
+                                                                                                                                if (status === 'unlocked') {
+                                                                                                                                    pillClasses = 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 text-amber-800 dark:text-[#ecb613] border-amber-300 dark:border-amber-500/40';
+                                                                                                                                    icon = <Unlock className="size-3 shrink-0" />;
+                                                                                                                                    tooltip = `Unlocked for ${student.name} — click to lock`;
+                                                                                                                                } else if (status === 'completed') {
+                                                                                                                                    pillClasses = 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/40';
+                                                                                                                                    icon = <CheckCircle className="size-3 shrink-0" />;
+                                                                                                                                    tooltip = `Completed by ${student.name} — click to lock`;
+                                                                                                                                }
+
+                                                                                                                                return (
+                                                                                                                                    <button
+                                                                                                                                        key={student.student_id}
+                                                                                                                                        type="button"
+                                                                                                                                        disabled={pillBusy}
+                                                                                                                                        onClick={() => handlePillClick(student.student_id, lesson.id)}
+                                                                                                                                        title={tooltip}
+                                                                                                                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-60 ${pillClasses}`}
+                                                                                                                                    >
+                                                                                                                                        {pillBusy ? (
+                                                                                                                                            <Loader2 className="size-3 animate-spin shrink-0" />
+                                                                                                                                        ) : (
+                                                                                                                                            icon
+                                                                                                                                        )}
+                                                                                                                                        <span className="max-w-[130px] truncate">{student.name}</span>
+                                                                                                                                    </button>
+                                                                                                                                );
+                                                                                                                            })}
+                                                                                                                        </div>
+                                                                                                                    )}
+                                                                                                                </div>
+                                                                                                            );
+                                                                                                        })}
                                                                                                     </div>
-
-                                                                                                    {/* 1-Click Per-Student Lock / Unlock Pills */}
-                                                                                                    {visibleStudents.length > 0 && (
-                                                                                                        <div className="flex flex-wrap items-center gap-1.5 pl-9">
-                                                                                                            {visibleStudents.map(student => {
-                                                                                                                const status = getStudentLessonStatus(student.student_id, lesson.id);
-                                                                                                                const pillBusy = isUpdatingProgress === `${student.student_id}_${lesson.id}` || isLessonBusy;
-
-                                                                                                                let pillClasses = 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700';
-                                                                                                                let icon = <Lock className="size-3 shrink-0" />;
-                                                                                                                let tooltip = `Locked for ${student.name} — click to unlock`;
-
-                                                                                                                if (status === 'unlocked') {
-                                                                                                                    pillClasses = 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 text-amber-800 dark:text-[#ecb613] border-amber-300 dark:border-amber-500/40';
-                                                                                                                    icon = <Unlock className="size-3 shrink-0" />;
-                                                                                                                    tooltip = `Unlocked for ${student.name} — click to lock`;
-                                                                                                                } else if (status === 'completed') {
-                                                                                                                    pillClasses = 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/40';
-                                                                                                                    icon = <CheckCircle className="size-3 shrink-0" />;
-                                                                                                                    tooltip = `Completed by ${student.name} — click to lock`;
-                                                                                                                }
-
-                                                                                                                return (
-                                                                                                                    <button
-                                                                                                                        key={student.student_id}
-                                                                                                                        type="button"
-                                                                                                                        disabled={pillBusy}
-                                                                                                                        onClick={() => handlePillClick(student.student_id, lesson.id)}
-                                                                                                                        title={tooltip}
-                                                                                                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold transition-all cursor-pointer active:scale-95 disabled:opacity-60 ${pillClasses}`}
-                                                                                                                    >
-                                                                                                                        {pillBusy ? (
-                                                                                                                            <Loader2 className="size-3 animate-spin shrink-0" />
-                                                                                                                        ) : (
-                                                                                                                            icon
-                                                                                                                        )}
-                                                                                                                        <span className="max-w-[130px] truncate">{student.name}</span>
-                                                                                                                    </button>
-                                                                                                                );
-                                                                                                            })}
-                                                                                                        </div>
-                                                                                                    )}
-                                                                                                </div>
-                                                                                            );
-                                                                                        })}
+                                                                                                )}
+                                                                                            </div>
+                                                                                        )}
                                                                                     </div>
-                                                                                )}
-                                                                            </div>
-                                                                        );
-                                                                    })}
+                                                                                );
+                                                                            })}
+                                                                        </div>
+                                                                    )}
                                                                 </div>
                                                             )}
                                                         </div>
