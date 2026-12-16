@@ -183,7 +183,7 @@ export default function TeacherSettingsPage() {
     const basePath = isAdmin ? '/admin-dashboard' : '/teacher-dashboard';
 
     return (
-        <div className="flex h-screen bg-[#f8f8f6] dark:bg-[#14120c] text-slate-900 dark:text-slate-100 font-sans overflow-hidden">
+        <div className="flex h-[100dvh] md:h-screen bg-[#f8f8f6] dark:bg-[#14120c] text-slate-900 dark:text-slate-100 font-sans overflow-hidden">
             <TeacherSidebar teacherProfile={teacherProfile} handleLogout={handleLogout} />
             
             <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
@@ -203,7 +203,7 @@ export default function TeacherSettingsPage() {
                     <div className="flex-1 overflow-y-auto p-3 sm:p-6 md:p-8 space-y-6 max-w-5xl">
                         {/* Admin Notification Controls */}
                         {isAdmin && (
-                            <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-sm border border-slate-200/60 dark:border-slate-800 text-left">
+                            <div className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm border border-slate-200/60 dark:border-slate-800 text-left">
                                 <div className="flex items-center gap-3 mb-4">
                                     <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-500">
                                         <Bell className="w-5 h-5" />

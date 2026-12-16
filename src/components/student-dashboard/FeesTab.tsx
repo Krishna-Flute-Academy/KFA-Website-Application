@@ -245,7 +245,7 @@ export default function FeesTab({ profile, payments, authoritativeFeeStatus, not
         <div className="space-y-6 md:space-y-8 animate-in fade-in duration-300">
             {/* Header */}
             <div>
-                <h1 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight">Fees & Payments</h1>
+                <h1 className="admin-page-title">Fees & Payments</h1>
                 <p className="text-sm md:text-base text-slate-500 mt-2 font-medium">Manage your class balance and payment history.</p>
             </div>
 

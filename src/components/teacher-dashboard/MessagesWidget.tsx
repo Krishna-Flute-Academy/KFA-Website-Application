@@ -29,7 +29,7 @@ export default function MessagesWidget({
 }: MessagesWidgetProps) {
     return (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col h-auto max-h-[380px] md:h-[480px] text-left">
-            <div className="p-4 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-amber-50/50 to-orange-50/10 dark:from-amber-955/10 dark:to-orange-955/5">
+            <div className="p-4 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-amber-50/50 to-orange-50/10 dark:from-amber-950/10 dark:to-orange-950/5">
                 <div className="flex items-center gap-2">
                     <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5 text-[#ecb613]" />
                     <h3 className="font-bold text-base sm:text-lg text-slate-900 dark:text-white">Messages & Inquiries</h3>
@@ -63,7 +63,7 @@ export default function MessagesWidget({
                                     <div>
                                         <h4 className="font-bold text-sm text-slate-900 dark:text-white leading-tight">{inq.name}</h4>
                                         {inq.course && (
-                                            <span className="inline-block px-2 py-0.5 mt-1 bg-yellow-50 dark:bg-yellow-955/20 text-[#a15912] dark:text-yellow-400 rounded-md text-[9px] font-bold uppercase border border-yellow-100 dark:border-yellow-900/30">
+                                            <span className="inline-block px-2 py-0.5 mt-1 bg-yellow-50 dark:bg-yellow-950/30 text-[#a15912] dark:text-yellow-400 rounded-md text-[9px] font-bold uppercase border border-yellow-100 dark:border-yellow-900/30">
                                                 {inq.course}
                                             </span>
                                         )}

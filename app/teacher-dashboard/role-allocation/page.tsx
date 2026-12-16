@@ -559,7 +559,7 @@ export default function RoleAllocationDashboard() {
 
     return (
         <div className="bg-[#f8f8f6] dark:bg-[#1a1608] text-slate-900 dark:text-slate-100 font-sans min-h-screen">
-            <div className="flex h-screen overflow-hidden">
+            <div className="flex h-[100dvh] md:h-screen overflow-hidden">
                 <TeacherSidebar teacherProfile={teacherProfile} handleLogout={handleLogout} />
 
                 <main className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
@@ -799,7 +799,7 @@ export default function RoleAllocationDashboard() {
                                                     </tr>
 
                                                     {/* Column Filters Bar */}
-                                                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-850/60 text-xs">
+                                                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-800/60 text-xs">
                                                         {/* User Filter */}
                                                         <td className="px-3 py-2">
                                                             <input
@@ -1092,7 +1092,7 @@ export default function RoleAllocationDashboard() {
                             </div>
                             <button 
                                 onClick={() => { setShowAllocationModal(false); setSelectedUser(null); }}
-                                className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-650 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                                className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                                 aria-label="Close modal"
                             >
                                 <span className="material-symbols-outlined text-lg">close</span>

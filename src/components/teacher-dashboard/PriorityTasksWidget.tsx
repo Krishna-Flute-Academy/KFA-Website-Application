@@ -161,7 +161,7 @@ export default function PriorityTasksWidget({
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
                         <span className={`size-3 rounded-full inline-block ${hasUrgent ? 'bg-red-500 animate-ping' : 'bg-emerald-400'}`} aria-hidden="true" />
-                        <h3 className="font-display text-base font-bold text-white">Priority Tasks</h3>
+                        <h3 className="text-base sm:text-lg font-bold text-white tracking-tight">Priority Tasks</h3>
                     </div>
                     {tasks.length > 0 ? (
                         <span className="bg-red-500 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">

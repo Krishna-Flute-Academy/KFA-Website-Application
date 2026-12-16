@@ -146,7 +146,7 @@ export default function AdminCommunityPage() {
     };
 
     return (
-        <div className="flex h-screen bg-[#f8fafc] text-slate-800 font-sans overflow-hidden">
+        <div className="flex h-[100dvh] md:h-screen bg-[#f8fafc] text-slate-800 font-sans overflow-hidden">
             {/* Sidebar */}
             <TeacherSidebar teacherProfile={teacherProfile} handleLogout={handleLogout} />
 
@@ -163,7 +163,7 @@ export default function AdminCommunityPage() {
                     <div className="flex flex-wrap items-center justify-between gap-4">
                         <div>
                             <div className="flex items-center gap-2">
-                                <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+                                <h1 className="admin-page-title">
                                     Community Administration
                                 </h1>
                                 <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">
@@ -223,23 +223,23 @@ export default function AdminCommunityPage() {
                     </div>
 
                     {/* Filters & Search Bar */}
-                    <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-4">
-                        <div className="flex items-center gap-3 flex-1 min-w-[240px]">
-                            <div className="relative flex-1">
+                    <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full">
+                            <div className="relative">
                                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                                 <input
                                     type="text"
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                     placeholder="Search by topic title or author..."
-                                    className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-500"
+                                    className="w-full pl-9 pr-3 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-500"
                                 />
                             </div>
 
                             <select
                                 value={selectedCategory}
                                 onChange={(e) => setSelectedCategory(e.target.value)}
-                                className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none font-semibold text-slate-700"
+                                className="w-full px-3 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none font-semibold text-slate-700"
                             >
                                 <option value="all">All Categories</option>
                                 {categories.map(c => (
@@ -250,7 +250,7 @@ export default function AdminCommunityPage() {
                             <select
                                 value={filterStatus}
                                 onChange={(e) => setFilterStatus(e.target.value)}
-                                className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none font-semibold text-slate-700"
+                                className="w-full px-3 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none font-semibold text-slate-700"
                             >
                                 <option value="all">All Statuses</option>
                                 <option value="pinned">Pinned Only</option>
@@ -273,7 +273,93 @@ export default function AdminCommunityPage() {
                                 No discussions matching the selected filters.
                             </div>
                         ) : (
-                            <div className="overflow-x-auto">
+                            <>
+                                {/* Mobile Card View */}
+                                <div className="md:hidden divide-y divide-slate-100">
+                                    {filteredDiscussions.map((d) => (
+                                        <div key={`mob-disc-${d.id}`} className="p-4 space-y-3">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0 flex-1">
+                                                    <Link
+                                                        href={`/community/discussion/${d.slug}`}
+                                                        target="_blank"
+                                                        className="font-bold text-sm text-slate-900 hover:text-amber-800 hover:underline line-clamp-2"
+                                                    >
+                                                        {d.title}
+                                                    </Link>
+                                                    <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-slate-500">
+                                                        <span className="font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md">
+                                                            {d.category?.name || 'Category'}
+                                                        </span>
+                                                        <span>• {d.author?.display_name || 'Member'}</span>
+                                                        <span>• {new Date(d.created_at).toLocaleDateString()}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center justify-between gap-2 text-xs">
+                                                <div className="flex items-center gap-3 text-slate-500 font-semibold">
+                                                    <span>{d.replies_count || 0} replies</span>
+                                                    <span>{d.views_count || 0} views</span>
+                                                </div>
+                                                <div className="inline-flex items-center gap-1 flex-wrap">
+                                                    {d.is_pinned && (
+                                                        <span className="text-[10px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded font-bold">Pinned</span>
+                                                    )}
+                                                    {d.is_locked && (
+                                                        <span className="text-[10px] bg-slate-200 text-slate-800 px-2 py-0.5 rounded font-bold">Locked</span>
+                                                    )}
+                                                    {d.accepted_reply_id && (
+                                                        <span className="text-[10px] bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded font-bold">Solved</span>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                                                <button
+                                                    onClick={() => handleTogglePin(d)}
+                                                    disabled={actionLoadingId === d.id}
+                                                    className={`flex-1 min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                                                        d.is_pinned ? 'bg-amber-100 border-amber-300 text-amber-800' : 'border-slate-200 text-slate-600'
+                                                    }`}
+                                                >
+                                                    <Pin className="w-3.5 h-3.5" />
+                                                    <span>{d.is_pinned ? 'Unpin' : 'Pin'}</span>
+                                                </button>
+                                                <button
+                                                    onClick={() => handleToggleLock(d)}
+                                                    disabled={actionLoadingId === d.id}
+                                                    className={`flex-1 min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                                                        d.is_locked ? 'bg-slate-800 border-slate-900 text-white' : 'border-slate-200 text-slate-600'
+                                                    }`}
+                                                >
+                                                    {d.is_locked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                                                    <span>{d.is_locked ? 'Unlock' : 'Lock'}</span>
+                                                </button>
+                                                <Link
+                                                    href={`/community/discussion/${d.slug}`}
+                                                    target="_blank"
+                                                    className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 text-slate-600 flex items-center justify-center"
+                                                    aria-label="View discussion"
+                                                >
+                                                    <Eye className="w-4 h-4" />
+                                                </Link>
+                                                {isAdmin && (
+                                                    <button
+                                                        onClick={() => handleDelete(d.id)}
+                                                        disabled={actionLoadingId === d.id}
+                                                        className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 rounded-xl border border-red-200 text-red-600 flex items-center justify-center"
+                                                        aria-label="Delete discussion"
+                                                    >
+                                                        <Trash2 className="w-4 h-4" />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div className="hidden md:block overflow-x-auto">
                                 <table className="w-full text-left text-xs">
                                     <thead className="bg-slate-50/80 text-slate-500 font-bold border-b border-slate-100">
                                         <tr>
@@ -409,7 +495,8 @@ export default function AdminCommunityPage() {
                                         ))}
                                     </tbody>
                                 </table>
-                            </div>
+                                </div>
+                            </>
                         )}
                     </div>
                 </main>

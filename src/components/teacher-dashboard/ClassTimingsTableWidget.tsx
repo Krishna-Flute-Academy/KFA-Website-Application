@@ -699,7 +699,7 @@ export default function ClassTimingsTableWidget({
         const query = searchQuery.trim().toLowerCase();
 
         return (
-            <div className="flex flex-wrap gap-1.5 min-w-[240px]">
+            <div className="flex flex-wrap gap-1.5 lg:min-w-[240px]">
                 {visibleStudents.map((s, i) => {
                     const isMatch = Boolean(query && s.name.toLowerCase().includes(query));
                     const isIncoming = Boolean(s.isIncomingReschedule);
@@ -829,7 +829,10 @@ export default function ClassTimingsTableWidget({
                                         : `${info.studentCount} active student${info.studentCount === 1 ? '' : 's'} on ${day.label}`
                                 }
                             >
-                                <span>{day.label}</span>
+                                <span>
+                                    <span className="sm:hidden">{day.short}</span>
+                                    <span className="hidden sm:inline">{day.label}</span>
+                                </span>
                                 {isSearching ? (
                                     info.matchCount > 0 && (
                                         <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
@@ -955,8 +958,138 @@ export default function ClassTimingsTableWidget({
                     </div>
                 )}
 
-                {/* Table Container */}
-                <div className="border border-slate-150 dark:border-slate-800/80 rounded-xl overflow-hidden shadow-xs">
+                {/* Mobile & Tablet Card View */}
+                <div className="lg:hidden space-y-3">
+                    {filteredRows.map((row) => {
+                        const liveState = getRowLiveState(row.classroom_id);
+                        const isTodayRow = row.dayOfWeek === todayDow;
+                        const isBusy = busyClassroomId === row.classroom_id;
+
+                        return (
+                            <div
+                                key={`mob-${row.id}`}
+                                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 p-3.5 space-y-3"
+                            >
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            {isSearching && (
+                                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300/80 dark:border-amber-700/60 shrink-0">
+                                                    {row.dayShort}
+                                                </span>
+                                            )}
+                                            {row.classroom_id ? (
+                                                <Link
+                                                    href={`/teacher-dashboard/classrooms/${row.classroom_id}`}
+                                                    className="font-bold text-sm text-slate-900 dark:text-white hover:text-[#ecb613] transition-colors inline-flex items-center gap-1"
+                                                >
+                                                    <span className="break-words">{row.name}</span>
+                                                    <ArrowRight className="size-3.5 text-[#ecb613] shrink-0" />
+                                                </Link>
+                                            ) : (
+                                                <span className="font-bold text-sm text-slate-900 dark:text-white">{row.name}</span>
+                                            )}
+                                        </div>
+                                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 mt-1">
+                                            <Clock className="size-3.5 text-slate-400 shrink-0" />
+                                            <span>{formatTime12hr(row.start_time.slice(0, 5))} - {formatTime12hr(row.end_time.slice(0, 5))}</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-col items-end gap-1 shrink-0">
+                                        {row.isOnline ? (
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-400 border border-blue-200/70 dark:border-blue-800/40">
+                                                <Laptop className="size-3 shrink-0" /> Online
+                                            </span>
+                                        ) : (
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/40">
+                                                <Video className="size-3 shrink-0" /> Offline
+                                            </span>
+                                        )}
+                                        {row.isAlternativeShift ? (
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50">
+                                                Alt {row.displayDate ? `• ${row.displayDate}` : ''}
+                                            </span>
+                                        ) : row.isPermanent ? (
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-400 border border-purple-200/70 dark:border-purple-800/40">
+                                                Permanent
+                                            </span>
+                                        ) : (
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200/70 dark:border-amber-800/40">
+                                                Temp {row.displayDate ? `• ${row.displayDate}` : ''}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800/70">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Students Roster</p>
+                                    {renderStudentsList(row.students, row)}
+                                </div>
+
+                                {row.isHolidayOff ? (
+                                    <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800/70">
+                                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                            Class Off
+                                        </span>
+                                    </div>
+                                ) : row.classroom_id && (liveState.isLive || isTodayRow) ? (
+                                    <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800/70 flex items-center gap-2">
+                                        {liveState.isLive ? (
+                                            <>
+                                                <Link
+                                                    href={`/teacher-dashboard/classrooms/${row.classroom_id}/meeting`}
+                                                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition-colors"
+                                                >
+                                                    <Radio className="size-3.5 animate-pulse text-emerald-600 dark:text-emerald-400" />
+                                                    Open Live
+                                                </Link>
+                                                <button
+                                                    type="button"
+                                                    disabled={isBusy}
+                                                    onClick={() => handleEndClass(row)}
+                                                    className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold disabled:opacity-60 text-white transition-colors cursor-pointer shadow-xs ${
+                                                        confirmEndClassroomId === row.classroom_id
+                                                            ? 'bg-amber-600 hover:bg-amber-700 animate-pulse'
+                                                            : 'bg-rose-600 hover:bg-rose-700'
+                                                    }`}
+                                                >
+                                                    {isBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Square className="size-3.5 fill-current" />}
+                                                    {confirmEndClassroomId === row.classroom_id ? 'Confirm End?' : 'End Class'}
+                                                </button>
+                                            </>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                disabled={isBusy}
+                                                onClick={() => handleStartClass(row)}
+                                                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white transition-colors cursor-pointer shadow-xs"
+                                            >
+                                                {isBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5 fill-current" />}
+                                                Start Class
+                                            </button>
+                                        )}
+                                    </div>
+                                ) : null}
+                            </div>
+                        );
+                    })}
+
+                    {filteredRows.length === 0 && (
+                        <div className="px-4 py-10 text-center rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40">
+                            <Calendar className="size-9 text-slate-300 dark:text-slate-700 mx-auto mb-2" />
+                            <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">No classes scheduled</p>
+                            <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
+                                {isSearching
+                                    ? `No classes or students matched "${searchQuery.trim()}".`
+                                    : `No classes matching filters for ${DAYS_OF_WEEK.find(d => d.value === selectedDay)?.label}.`}
+                            </p>
+                        </div>
+                    )}
+                </div>
+
+                {/* Desktop Table Container */}
+                <div className="hidden lg:block border border-slate-200 dark:border-slate-800/80 rounded-xl overflow-hidden shadow-xs">
                     <div className="overflow-x-auto">
                         <table className="w-full border-collapse text-left text-slate-900 dark:text-slate-100">
                             <thead>

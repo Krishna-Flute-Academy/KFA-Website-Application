@@ -611,10 +611,56 @@ export default function StudentDirectory() {
     useEffect(() => {
         if (students.length === 0) return;
         const timer = setTimeout(() => {
+            const stripLargeDataUri = (url?: string | null) =>
+                url && url.startsWith('data:') && url.length > 2048 ? null : url;
+
+            const compactStudents = students.map(s => ({
+                ...s,
+                profile_pic_url: stripLargeDataUri(s.profile_pic_url)
+            }));
+            const compactUnassigned = unassignedStudents.map(s => ({
+                ...s,
+                profile_pic_url: stripLargeDataUri(s.profile_pic_url)
+            }));
+            const compactProfile = teacherProfile
+                ? { ...teacherProfile, profile_pic_url: stripLargeDataUri(teacherProfile.profile_pic_url) }
+                : null;
+
+            const serialized = JSON.stringify({
+                students: compactStudents,
+                classrooms,
+                teachers,
+                stats,
+                unassignedStudents: compactUnassigned,
+                teacherProfile: compactProfile
+            });
+
             try {
-                const cacheData = { students, classrooms, teachers, stats, unassignedStudents, teacherProfile };
-                localStorage.setItem('kfa_students_cache', JSON.stringify(cacheData));
-            } catch (e) { console.error('Students cache save error:', e); }
+                localStorage.setItem('kfa_students_cache', serialized);
+            } catch {
+                // Storage quota exceeded: evict non-auth SWR caches and retry once silently
+                try {
+                    const evictableKeys = [
+                        'kfa_students_cache',
+                        'kfa_tasks_cache',
+                        'kfa_messages_cache',
+                        'kfa_classrooms_cache',
+                        'kfa_fees_dashboard_cache_v2',
+                        'kfa_attendance_meta_cache_v1',
+                        'kfa_admin_dashboard_cache'
+                    ];
+                    evictableKeys.forEach(k => localStorage.removeItem(k));
+                    for (let i = localStorage.length - 1; i >= 0; i--) {
+                        const key = localStorage.key(i);
+                        if (key && key.startsWith('teacherDashboardCache_')) {
+                            localStorage.removeItem(key);
+                        }
+                    }
+                    localStorage.setItem('kfa_students_cache', serialized);
+                } catch {
+                    // Caching is purely optional; skip silently if browser storage is full
+                }
+            }
         }, 300);
         return () => clearTimeout(timer);
     }, [students, classrooms, teachers, stats, unassignedStudents, teacherProfile]);
@@ -2657,8 +2703,8 @@ export default function StudentDirectory() {
                             {/* ── Page Header & Top Actions ────────────────────────── */}
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                 <div>
-                                    <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">Student Management</h1>
-                                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                                    <h1 className="admin-page-title">Student Management</h1>
+                                    <p className="admin-page-subtitle">
                                         Manage enrollment, monitor student progress, and take immediate lifecycle actions.
                                     </p>
                                 </div>
@@ -2764,7 +2810,7 @@ export default function StudentDirectory() {
 
                             {/* ── Bulk Selection Action Bar ────────────────────────── */}
                             {selectedIds.size > 0 && (
-                                <div className="flex items-center justify-between p-3.5 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 rounded-xl animate-in slide-in-from-top-2 duration-200 shadow-xs">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 rounded-xl animate-in slide-in-from-top-2 duration-200 shadow-xs">
                                     <div className="flex items-center gap-2">
                                         <span className="material-symbols-outlined text-rose-500">check_box</span>
                                         <span className="text-xs sm:text-sm font-bold text-rose-700 dark:text-rose-400">

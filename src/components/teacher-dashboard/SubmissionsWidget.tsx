@@ -69,16 +69,16 @@ export default function SubmissionsWidget({ recentSubmissions }: SubmissionsWidg
     return (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden text-left">
             {/* Header with yellow/orange accent */}
-            <div className="px-4 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-amber-50/50 to-orange-50/10 dark:from-amber-955/10 dark:to-orange-955/5">
+            <div className="p-4 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-gradient-to-r from-amber-50/50 to-orange-50/10 dark:from-amber-950/10 dark:to-orange-950/5">
                 <div className="flex items-center gap-2.5">
                     <div className="p-1.5 bg-[#ecb613]/10 dark:bg-[#ecb613]/20 rounded-lg text-[#ecb613] flex items-center justify-center shrink-0">
                         <Music className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
                     <div>
-                        <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                        <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
                             Recent Submissions
                         </h3>
-                        <p className="text-[11px] text-slate-400 dark:text-slate-550 mt-0.5 font-medium">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
                             Student recordings awaiting review
                         </p>
                     </div>
@@ -104,7 +104,7 @@ export default function SubmissionsWidget({ recentSubmissions }: SubmissionsWidg
                                         <Avatar name={sub.student_name} url={sub.student_profile_pic_url} />
                                         <span className="text-xs font-bold text-slate-900 dark:text-white">{sub.student_name}</span>
                                     </div>
-                                    <span className="text-[10px] text-slate-450 font-medium">{sub.submitted_at}</span>
+                                    <span className="text-[10px] text-slate-400 font-medium shrink-0">{sub.submitted_at}</span>
                                 </div>
                                 <div className="flex items-center justify-between pl-10">
                                     <span className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-[180px] font-medium">{sub.task_title}</span>

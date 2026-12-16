@@ -109,7 +109,7 @@ export default function ClientBlogPost({ post: initialPost }: ClientBlogPostProp
                         )}
                         <div className="p-6 md:p-8 lg:p-10">
                             <div className="flex justify-between items-start mb-6">
-                                <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold text-blue-900 leading-tight">
+                                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-blue-900 tracking-tight leading-tight">
                                     {post?.title}
                                 </h1>
                                 <button onClick={handleCopyLink} className="p-2 ml-4 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-full transition-colors flex-shrink-0" title="Share link">

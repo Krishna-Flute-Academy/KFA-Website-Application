@@ -119,37 +119,79 @@ export default function TaskReviewPage() {
             }
 
             // Step 2 & 3: Enrollments & Assignments in parallel
-            const enrollmentsReq = supabaseAuth
-                .from('classroom_students')
-                .select(`
-                    classroom_id,
-                    student_id,
-                    users!student_id(name, profile_pic_url, teacher_id, status)
-                `)
-                .in('classroom_id', classroomIds);
+            // Avoid stuffing large classroomIds lists into URL query strings (prevents 414 / empty PostgREST errors for admins)
+            const CHUNK_SIZE = 40;
+            const fetchEnrollments = async () => {
+                if (isAdmin) {
+                    return supabaseAuth
+                        .from('classroom_students')
+                        .select('classroom_id, student_id, users!student_id(name, profile_pic_url, teacher_id, status)');
+                }
+                if (classroomIds.length <= CHUNK_SIZE) {
+                    return supabaseAuth
+                        .from('classroom_students')
+                        .select('classroom_id, student_id, users!student_id(name, profile_pic_url, teacher_id, status)')
+                        .in('classroom_id', classroomIds);
+                }
+                const chunks: string[][] = [];
+                for (let i = 0; i < classroomIds.length; i += CHUNK_SIZE) {
+                    chunks.push(classroomIds.slice(i, i + CHUNK_SIZE));
+                }
+                const results = await Promise.all(
+                    chunks.map(chunk =>
+                        supabaseAuth
+                            .from('classroom_students')
+                            .select('classroom_id, student_id, users!student_id(name, profile_pic_url, teacher_id, status)')
+                            .in('classroom_id', chunk)
+                    )
+                );
+                const firstErr = results.find(r => r.error)?.error || null;
+                const combined = results.flatMap(r => r.data || []);
+                return { data: combined, error: firstErr };
+            };
 
-            // Query direct assignments
-            let directAsgQuery = supabaseAuth
-                .from('assignments')
-                .select('id, title, description, created_at, due_date, target_type, classroom_id, status, inventory_ref_type, inventory_ref_id, inventory_ref_title, file_url, file_name, file_size');
+            const fetchDirectAssignments = async (includeStatus = true) => {
+                const cols = includeStatus
+                    ? 'id, title, description, created_at, due_date, target_type, classroom_id, status, inventory_ref_type, inventory_ref_id, inventory_ref_title, file_url, file_name, file_size'
+                    : 'id, title, description, created_at, due_date, target_type, classroom_id, inventory_ref_type, inventory_ref_id, inventory_ref_title, file_url, file_name, file_size';
 
-            if (!isAdmin) {
-                directAsgQuery = directAsgQuery.or(`classroom_id.in.(${classroomIds.join(',')}),teacher_id.eq.${userId}`);
-            } else {
-                directAsgQuery = directAsgQuery.in('classroom_id', classroomIds);
-            }
+                if (isAdmin) {
+                    return supabaseAuth.from('assignments').select(cols);
+                }
+                if (classroomIds.length <= CHUNK_SIZE) {
+                    return supabaseAuth
+                        .from('assignments')
+                        .select(cols)
+                        .or(`classroom_id.in.(${classroomIds.join(',')}),teacher_id.eq.${userId}`);
+                }
+                const chunks: string[][] = [];
+                for (let i = 0; i < classroomIds.length; i += CHUNK_SIZE) {
+                    chunks.push(classroomIds.slice(i, i + CHUNK_SIZE));
+                }
+                const results = await Promise.all([
+                    ...chunks.map(chunk => supabaseAuth.from('assignments').select(cols).in('classroom_id', chunk)),
+                    supabaseAuth.from('assignments').select(cols).eq('teacher_id', userId)
+                ]);
+                const firstErr = results.find(r => r.error)?.error || null;
+                const seen = new Map<string, any>();
+                results.forEach(r => (r.data || []).forEach((row: any) => seen.set(row.id, row)));
+                return { data: Array.from(seen.values()), error: firstErr };
+            };
 
             const [{ data: enrollments, error: enrollError }, res] = await Promise.all([
-                enrollmentsReq,
-                directAsgQuery
+                fetchEnrollments(),
+                fetchDirectAssignments(true)
             ]);
 
             if (enrollError) {
-                console.error('Error fetching enrolled students:', enrollError);
-                return;
+                const errMsg = enrollError.message || enrollError.details || enrollError.code || '';
+                if (errMsg) {
+                    console.warn('Warning fetching enrolled students:', errMsg);
+                }
             }
 
-            const rawEnrollments = enrollments || [];
+            const classroomIdSet = new Set(classroomIds);
+            const rawEnrollments = (enrollments || []).filter((e: any) => classroomIdSet.has(e.classroom_id));
             const filteredEnrollments = rawEnrollments
                 .filter((e: any) => (isAdmin || e.users?.teacher_id === userId) && isStudentOperationallyActive(e.users?.status));
             const studentsList = filteredEnrollments;
@@ -159,21 +201,13 @@ export default function TaskReviewPage() {
             let assignmentsError = res.error;
 
             if (assignmentsError && (assignmentsError.code === '42703' || assignmentsError.message?.includes('status'))) {
-                let fallback = supabaseAuth
-                    .from('assignments')
-                    .select('id, title, description, created_at, due_date, target_type, classroom_id, inventory_ref_type, inventory_ref_id, inventory_ref_title, file_url, file_name, file_size');
-                if (!isAdmin) {
-                    fallback = fallback.or(`classroom_id.in.(${classroomIds.join(',')}),teacher_id.eq.${userId}`);
-                } else {
-                    fallback = fallback.in('classroom_id', classroomIds);
-                }
-                const fallbackRes = await fallback;
+                const fallbackRes = await fetchDirectAssignments(false);
                 assignmentsList = fallbackRes.data || [];
                 assignmentsError = fallbackRes.error;
             }
 
             if (assignmentsError) {
-                console.error('Error fetching assignments:', assignmentsError);
+                console.warn('Warning fetching assignments:', assignmentsError.message || assignmentsError);
                 return;
             }
 
@@ -1365,7 +1399,7 @@ export default function TaskReviewPage() {
         <div className={`text-slate-900 dark:text-slate-100 min-h-screen flex font-sans ${isPopup ? 'bg-transparent' : 'bg-[#f8f8f6] dark:bg-[#221d10]'}`}>
             {!isPopup && <TeacherSidebar teacherProfile={teacherProfile} handleLogout={handleLogout} />}
 
-            <main className={`flex-1 flex flex-col min-w-0 ${isPopup ? 'hidden' : ''}`}>
+            <main className={`flex-1 flex flex-col min-w-0 overflow-x-hidden ${isPopup ? 'hidden' : ''}`}>
                 <TeacherHeader 
                     title="Tasks & Assignments" 
                     avatarUrl={teacherProfile?.profile_pic_url}
@@ -1377,10 +1411,10 @@ export default function TaskReviewPage() {
                     {/* Top Action Header Bar */}
                     <div className="flex items-center justify-between gap-3 flex-wrap">
                         <div>
-                            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                            <h1 className="admin-page-title">
                                 Tasks & Assignments
                             </h1>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                            <p className="admin-page-subtitle">
                                 Search tasks, review submissions, and manage classroom assignments in one place.
                             </p>
                         </div>

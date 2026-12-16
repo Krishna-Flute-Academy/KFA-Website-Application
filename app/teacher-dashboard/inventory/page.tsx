@@ -1917,7 +1917,7 @@ export default function InventoryLibrary() {
     };
 
     return (
-        <div className="flex h-screen bg-[#f8f8f6] dark:bg-[#14120c] text-slate-900 dark:text-slate-100 font-sans overflow-hidden">
+        <div className="flex h-[100dvh] md:h-screen bg-[#f8f8f6] dark:bg-[#14120c] text-slate-900 dark:text-slate-100 font-sans overflow-hidden">
             <TeacherSidebar teacherProfile={teacherProfile} handleLogout={handleLogout} />
             
             <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
@@ -1954,7 +1954,7 @@ export default function InventoryLibrary() {
                     {/* Premium Recycle Bin Button */}
                     <button
                         onClick={() => setShowTrashModal(true)}
-                        className="size-9 sm:size-10 flex items-center justify-center rounded-lg text-slate-650 dark:text-slate-400 hover:bg-[#ecb613]/10 hover:text-[#ecb613] transition-colors relative shrink-0"
+                        className="size-9 sm:size-10 flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-400 hover:bg-[#ecb613]/10 hover:text-[#ecb613] transition-colors relative shrink-0"
                         title="Recycle Bin (Deleted Materials)"
                     >
                         <Trash2 className="size-5" />
@@ -2025,7 +2025,7 @@ export default function InventoryLibrary() {
                                                         return (
                                                             <div 
                                                                 key={lesson.id}
-                                                                className="rounded-2xl p-5 border flex flex-col justify-between h-48 relative bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-850 hover:border-amber-400/60 dark:hover:border-amber-500/50 hover:shadow-md transition-all text-left"
+                                                                className="rounded-2xl p-5 border flex flex-col justify-between min-h-44 relative bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-amber-400/60 dark:hover:border-amber-500/50 hover:shadow-md transition-all text-left"
                                                             >
                                                                 <div className="space-y-1.5">
                                                                     <div className="flex items-center justify-between gap-4">
@@ -2241,7 +2241,7 @@ export default function InventoryLibrary() {
                                             <Sparkles className="size-3.5" />
                                             <span>Curriculum Academy</span>
                                         </div>
-                                        <h1 className="text-2xl md:text-3.5xl font-black tracking-tight leading-none bg-gradient-to-r from-white via-slate-100 to-amber-400 bg-clip-text text-transparent">
+                                        <h1 className="text-xl sm:text-2xl md:text-[1.75rem] font-extrabold tracking-tight leading-tight bg-gradient-to-r from-white via-slate-100 to-amber-400 bg-clip-text text-transparent">
                                             Music Curriculum Library
                                         </h1>
                                         <p className="text-xs md:text-sm text-slate-300 font-medium leading-relaxed max-w-xl">
@@ -2380,7 +2380,7 @@ export default function InventoryLibrary() {
                                                         <span>{activeBadgeText}</span>
                                                     </div>
                                                 </div>
-                                                <h1 className="text-2xl md:text-3.5xl font-black tracking-tight leading-none text-white font-sans drop-shadow-sm">
+                                                <h1 className="text-xl sm:text-2xl md:text-[1.75rem] font-extrabold tracking-tight leading-tight text-white drop-shadow-sm">
                                                     {activeHeadline}
                                                 </h1>
                                                 <div 
@@ -3632,7 +3632,7 @@ export default function InventoryLibrary() {
                                         </span>
                                     )}
                                     {selectedLessonPreview.file_name && (
-                                        <span className="px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-750 text-slate-600 dark:text-slate-300 truncate max-w-[200px]">
+                                        <span className="px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 truncate max-w-[200px]">
                                             📁 {selectedLessonPreview.file_name}
                                         </span>
                                     )}

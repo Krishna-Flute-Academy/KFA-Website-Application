@@ -218,7 +218,7 @@ export default function AssignmentsTab({
                         <button onClick={() => setDbSetupError(false)} className="p-1 rounded text-rose-400 hover:text-rose-600 flex-shrink-0 cursor-pointer"><X className="w-4 h-4" /></button>
                     </div>
                     <div className="mx-5 mb-4 relative">
-                        <pre className="text-[10px] font-mono bg-rose-900/10 dark:bg-rose-955/30 text-rose-900 dark:text-rose-200 p-4 rounded-xl overflow-x-auto leading-relaxed border border-rose-200 dark:border-rose-800 max-h-40 overflow-y-auto">{`-- Run in: Supabase Dashboard > SQL Editor
+                        <pre className="text-[10px] font-mono bg-rose-900/10 dark:bg-rose-950/30 text-rose-900 dark:text-rose-200 p-4 rounded-xl overflow-x-auto leading-relaxed border border-rose-200 dark:border-rose-800 max-h-40 overflow-y-auto">{`-- Run in: Supabase Dashboard > SQL Editor
 CREATE TABLE IF NOT EXISTS public.class_notes (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   classroom_id UUID NOT NULL, teacher_id UUID NOT NULL,

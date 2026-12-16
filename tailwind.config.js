@@ -58,13 +58,14 @@ export default {
         "surface-container-low": "#f8f8f6"
       },
       fontFamily: {
-        'sans': ['var(--font-inter)', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        'montserrat': ['Montserrat', 'sans-serif'],
-        'playfair': ['var(--font-playfair)', 'Playfair Display', 'serif'],
+        'sans': ['var(--font-inter)', 'Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+        'display': ['var(--font-inter)', 'Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+        'montserrat': ['var(--font-inter)', 'Inter', 'sans-serif'],
+        'playfair': ['var(--font-inter)', 'Inter', 'sans-serif'],
         'inter': ['var(--font-inter)', 'Inter', 'sans-serif'],
-        "headline": ['var(--font-inter)', "Plus Jakarta Sans", 'sans-serif'],
-        "body": ['var(--font-inter)', "Inter", 'sans-serif'],
-        "label": ['var(--font-inter)', "Inter", 'sans-serif']
+        "headline": ['var(--font-inter)', 'Inter', 'sans-serif'],
+        "body": ['var(--font-inter)', 'Inter', 'sans-serif'],
+        "label": ['var(--font-inter)', 'Inter', 'sans-serif']
       },
       typography: (theme) => ({
         DEFAULT: {

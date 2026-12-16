@@ -55,14 +55,16 @@ export default function CalendarWidget({
                 <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
                     <button 
                         onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1, 1))} 
-                        className="size-7 sm:size-8 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                        className="size-9 flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        aria-label="Previous month"
                     >
                         <ChevronLeft size={16} />
                     </button>
                     <span className="text-xs sm:text-sm font-bold px-2">{calendarMonth}</span>
                     <button 
                         onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 1))} 
-                        className="size-7 sm:size-8 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                        className="size-9 flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        aria-label="Next month"
                     >
                         <ChevronRight size={16} />
                     </button>
@@ -109,17 +111,17 @@ export default function CalendarWidget({
                                     )}
                                 </div>
                                 {/* Mobile event indicator dots */}
-                                <div className="flex sm:hidden flex-wrap gap-0.5 justify-center mt-0.5">
+                                <div className="flex sm:hidden flex-wrap gap-1 justify-center mt-1">
                                     {cell.events.slice(0, 3).map((evt, j) => (
                                         <span
                                             key={j}
-                                            className={`size-1 rounded-full ${
+                                            className={`size-1.5 rounded-full ${
                                                 evt.type === 'recurring' ? 'bg-blue-500' : 'bg-orange-500'
                                             }`}
                                         />
                                     ))}
                                     {cell.events.length > 3 && (
-                                        <span className="text-[7px] text-slate-400 font-bold leading-none">+</span>
+                                        <span className="text-[9px] text-slate-500 font-bold leading-none">+{cell.events.length - 3}</span>
                                     )}
                                 </div>
                             </div>

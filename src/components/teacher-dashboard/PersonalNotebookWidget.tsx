@@ -59,7 +59,7 @@ export default function PersonalNotebookWidget({
                     </div>
                 ) : notes.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-10 md:h-full text-center p-4">
-                        <Lightbulb className="w-8 h-8 text-slate-350 mb-2 animate-bounce" />
+                        <Lightbulb className="w-8 h-8 text-slate-300 mb-2 animate-bounce" />
                         <p className="text-sm font-semibold text-slate-500">Your notebook is empty</p>
                         <p className="text-xs text-slate-400 max-w-[240px] mt-1 leading-relaxed">
                             Jot down class structures, concert plans, or teaching ideas.
@@ -67,10 +67,10 @@ export default function PersonalNotebookWidget({
                     </div>
                 ) : (
                     notes.map(note => {
-                        let colorClasses = 'bg-amber-50 dark:bg-amber-955/20 border-amber-200 dark:border-amber-900/30 text-amber-955 dark:text-amber-200';
-                        if (note.color === 'blue') colorClasses = 'bg-blue-50 dark:bg-blue-955/20 border-blue-200 dark:border-blue-900/30 text-blue-955 dark:text-blue-200';
-                        if (note.color === 'green') colorClasses = 'bg-emerald-50 dark:bg-emerald-955/20 border-emerald-200 dark:border-emerald-900/30 text-emerald-955 dark:text-emerald-200';
-                        if (note.color === 'pink') colorClasses = 'bg-rose-50 dark:bg-rose-955/20 border-rose-200 dark:border-rose-900/30 text-rose-955 dark:text-rose-200';
+                        let colorClasses = 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/40 text-amber-950 dark:text-amber-200';
+                        if (note.color === 'blue') colorClasses = 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-900/40 text-blue-950 dark:text-blue-200';
+                        if (note.color === 'green') colorClasses = 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/40 text-emerald-950 dark:text-emerald-200';
+                        if (note.color === 'pink') colorClasses = 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/40 text-rose-950 dark:text-rose-200';
                         
                         return (
                             <div key={note.id} className={`p-4 rounded-xl border shadow-xs transition-all hover:shadow-sm ${colorClasses}`}>

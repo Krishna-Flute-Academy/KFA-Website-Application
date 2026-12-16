@@ -632,7 +632,7 @@ export default function OverviewTab({
                         </div>
 
                         <div className="space-y-2">
-                            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                            <h1 className="admin-page-title">
                                 {isPaused
                                     ? 'Your KFA learning is currently paused.'
                                     : 'Your KFA learning journey is currently concluded.'

@@ -85,7 +85,7 @@ export default function AttendanceTab({
                             prev.setDate(prev.getDate() - 1);
                             setAttendanceDate(prev.toISOString().split('T')[0]);
                         }}
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center p-2 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-slate-505 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all shadow-sm cursor-pointer shrink-0"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center p-2 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all shadow-sm cursor-pointer shrink-0"
                         aria-label="Previous day"
                     >
                         <ChevronLeft className="w-4 h-4" />
@@ -102,7 +102,7 @@ export default function AttendanceTab({
                             next.setDate(next.getDate() + 1);
                             setAttendanceDate(next.toISOString().split('T')[0]);
                         }}
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center p-2 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-slate-505 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all shadow-sm cursor-pointer shrink-0"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center p-2 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all shadow-sm cursor-pointer shrink-0"
                         aria-label="Next day"
                     >
                         <ChevronRight className="w-4 h-4" />

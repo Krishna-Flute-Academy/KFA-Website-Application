@@ -270,13 +270,30 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
     useEffect(() => {
         const handleToggle = () => setIsOpen(prev => !prev);
         const handleClose = () => setIsOpen(false);
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setIsOpen(false);
+        };
         window.addEventListener('kfa-toggle-sidebar', handleToggle);
         window.addEventListener('kfa-close-sidebar', handleClose);
+        window.addEventListener('keydown', handleKeyDown);
         return () => {
             window.removeEventListener('kfa-toggle-sidebar', handleToggle);
             window.removeEventListener('kfa-close-sidebar', handleClose);
+            window.removeEventListener('keydown', handleKeyDown);
         };
     }, []);
+
+    // Lock body scroll when mobile drawer is open
+    useEffect(() => {
+        if (typeof document === 'undefined') return;
+        if (isOpen) {
+            const prev = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
+            return () => {
+                document.body.style.overflow = prev;
+            };
+        }
+    }, [isOpen]);
 
     const [localRole, setLocalRole] = useState<string>('teacher');
 
@@ -645,6 +662,19 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
     const isMeetingPage = pathname?.endsWith('/meeting');
     const basePath = userRole === 'admin' ? '/admin-dashboard' : '/teacher-dashboard';
 
+    // Signal CSS to add bottom-nav clearance & mobile input ergonomics on all dashboard pages
+    useEffect(() => {
+        if (typeof document === 'undefined') return;
+        if (!isMeetingPage) {
+            document.body.dataset.adminBottomNav = 'true';
+        } else {
+            delete document.body.dataset.adminBottomNav;
+        }
+        return () => {
+            delete document.body.dataset.adminBottomNav;
+        };
+    }, [isMeetingPage]);
+
     const normalizePath = (p: string | null) => {
         if (!p) return '';
         let normalized = p.replace(/\/$/, '') || '/';
@@ -680,16 +710,16 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
             {/* Sidebar Overlay Backdrop for Mobile */}
             {isOpen && (
                 <div 
-                    className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs md:hidden"
+                    className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs md:hidden"
                     onClick={() => setIsOpen(false)}
                 />
             )}
             <aside className={`
-                w-72 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col shrink-0
-                fixed md:sticky top-0 left-0 h-screen z-50 transition-transform duration-300 md:translate-x-0
+                w-[85vw] max-w-[300px] md:w-72 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col shrink-0
+                fixed md:sticky top-0 left-0 h-[100dvh] md:h-screen z-50 transition-transform duration-300 md:translate-x-0
                 ${isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
             `}>
-            <div className="px-5 py-4 flex items-center justify-between">
+            <div className="px-5 py-4 flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 md:border-b-0">
                 <div className="flex flex-col justify-center">
                     <h1 className="font-black text-xl leading-tight text-slate-950 dark:text-white select-none">
                         {userRole === 'admin' ? 'Music Admin' : 'Teacher Portal'}
@@ -700,7 +730,7 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
                 </div>
                 <button 
                     onClick={() => setIsOpen(false)}
-                    className="md:hidden size-8 flex items-center justify-center rounded-lg text-slate-550 hover:bg-slate-100 dark:hover:bg-slate-850 transition-colors"
+                    className="md:hidden size-10 flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                     aria-label="Close Sidebar"
                 >
                     <span className="material-symbols-outlined select-none text-xl">close</span>
@@ -803,7 +833,7 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
                     </button>
                 </div>
 
-                <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 shadow-xs">
+                <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
                     <div className="size-8 rounded-full overflow-hidden border border-amber-500/20 bg-amber-500/10 flex items-center justify-center shrink-0">
                         {teacherProfile?.profile_pic_url ? (
                             <img 

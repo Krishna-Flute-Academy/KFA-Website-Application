@@ -1700,31 +1700,31 @@ export default function ClassroomsPage() {
                                 <>
                                     <button 
                                         onClick={() => setActiveView('today')}
-                                        className={`px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold rounded-lg shadow-sm shrink-0 text-center transition-colors ${activeView === 'today' ? 'bg-white dark:bg-slate-700 text-[#451a03] dark:text-white' : 'text-slate-550 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 bg-transparent shadow-none'}`}
+                                        className={`px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold rounded-lg shadow-sm shrink-0 text-center transition-colors ${activeView === 'today' ? 'bg-white dark:bg-slate-700 text-[#451a03] dark:text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 bg-transparent shadow-none'}`}
                                     >
                                         Today's Classes
                                     </button>
                                     <button 
                                         onClick={() => setActiveView('permanent')}
-                                        className={`px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold rounded-lg shadow-sm shrink-0 text-center transition-colors ${activeView === 'permanent' ? 'bg-white dark:bg-slate-700 text-[#451a03] dark:text-white' : 'text-slate-555 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 bg-transparent shadow-none'}`}
+                                        className={`px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold rounded-lg shadow-sm shrink-0 text-center transition-colors ${activeView === 'permanent' ? 'bg-white dark:bg-slate-700 text-[#451a03] dark:text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 bg-transparent shadow-none'}`}
                                     >
                                         Permanent Classes
                                     </button>
                                     <button 
                                         onClick={() => setActiveView('temporary')}
-                                        className={`px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold rounded-lg shadow-sm shrink-0 text-center transition-colors ${activeView === 'temporary' ? 'bg-white dark:bg-slate-700 text-[#451a03] dark:text-white' : 'text-slate-555 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 bg-transparent shadow-none'}`}
+                                        className={`px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold rounded-lg shadow-sm shrink-0 text-center transition-colors ${activeView === 'temporary' ? 'bg-white dark:bg-slate-700 text-[#451a03] dark:text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 bg-transparent shadow-none'}`}
                                     >
                                         Special Sessions
                                     </button>
                                     <button 
                                         onClick={() => setActiveView('all')}
-                                        className={`px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold rounded-lg shadow-sm shrink-0 text-center transition-colors ${activeView === 'all' ? 'bg-white dark:bg-slate-700 text-[#451a03] dark:text-white' : 'text-slate-555 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 bg-transparent shadow-none'}`}
+                                        className={`px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold rounded-lg shadow-sm shrink-0 text-center transition-colors ${activeView === 'all' ? 'bg-white dark:bg-slate-700 text-[#451a03] dark:text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 bg-transparent shadow-none'}`}
                                     >
                                         All Classes
                                     </button>
                                     <button 
                                         onClick={() => setActiveView('inactive')}
-                                        className={`px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold rounded-lg shadow-sm shrink-0 text-center transition-colors ${activeView === 'inactive' ? 'bg-white dark:bg-slate-700 text-rose-605 dark:text-rose-400' : 'text-slate-555 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 bg-transparent shadow-none'}`}
+                                        className={`px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm font-bold rounded-lg shadow-sm shrink-0 text-center transition-colors ${activeView === 'inactive' ? 'bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200 bg-transparent shadow-none'}`}
                                     >
                                         Inactive / Archived
                                     </button>
@@ -1770,8 +1770,8 @@ export default function ClassroomsPage() {
                                     onClick={() => setShowFilterDropdown(!showFilterDropdown)}
                                     className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 border rounded-xl text-xs sm:text-sm font-bold transition-all min-h-[40px] cursor-pointer ${
                                         statusFilter !== 'all' || formatFilter !== 'all'
-                                            ? 'bg-amber-50 border-amber-300 text-[#b45309] dark:bg-amber-955/20 dark:border-amber-900/50 dark:text-amber-400'
-                                            : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-350 hover:bg-slate-50 dark:hover:bg-slate-800'
+                                            ? 'bg-amber-50 border-amber-300 text-[#b45309] dark:bg-amber-950/30 dark:border-amber-900/50 dark:text-amber-400'
+                                            : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                                     }`}
                                 >
                                     <Filter className="size-4" />
@@ -1795,7 +1795,7 @@ export default function ClassroomsPage() {
                                                             className={`px-2.5 py-1.5 text-xs font-bold rounded-lg border text-center uppercase tracking-wider transition-all cursor-pointer ${
                                                                 statusFilter === s
                                                                     ? 'bg-[#ecb613] text-slate-900 border-transparent shadow-sm'
-                                                                    : 'bg-slate-50 dark:bg-slate-855 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
+                                                                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
                                                             }`}
                                                         >
                                                             {s}
@@ -1814,7 +1814,7 @@ export default function ClassroomsPage() {
                                                             className={`px-2 py-1.5 text-[10px] font-black rounded-lg border text-center uppercase tracking-wider transition-all cursor-pointer ${
                                                                 formatFilter === f
                                                                     ? 'bg-[#ecb613] text-slate-900 border-transparent shadow-sm'
-                                                                    : 'bg-slate-50 dark:bg-slate-805 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
+                                                                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
                                                             }`}
                                                         >
                                                             {f}
@@ -2412,7 +2412,7 @@ export default function ClassroomsPage() {
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setMobileActionMenuId(mobileActionMenuId === room.id ? null : room.id)}
-                                                                    className="min-w-[44px] min-h-[44px] border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-850 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-amber-500 outline-none"
+                                                                    className="min-w-[44px] min-h-[44px] border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-amber-500 outline-none"
                                                                     title="Classroom options"
                                                                     aria-label={`Classroom options for ${room.name}`}
                                                                 >

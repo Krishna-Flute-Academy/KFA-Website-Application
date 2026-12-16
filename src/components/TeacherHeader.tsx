@@ -196,13 +196,15 @@ export default function TeacherHeader({
         }
     };
 
-    const unreadCount = notifications.filter(n => !n.is_read).length;    return (
-        <header className="min-h-16 h-auto md:h-16 border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md sticky top-0 z-30 flex flex-col justify-center">
-            <div className="w-full h-16 flex items-center justify-between px-4 md:px-8">
+    const unreadCount = notifications.filter(n => !n.is_read).length;
+
+    return (
+        <header className="min-h-14 md:min-h-16 h-auto md:h-16 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md sticky top-0 z-30 flex flex-col justify-center">
+            <div className="w-full h-14 md:h-16 flex items-center justify-between gap-2 px-3 sm:px-4 md:px-8">
                 <div className="flex items-center gap-2 md:gap-4 flex-1 min-w-0">
                     <button
                         onClick={() => window.dispatchEvent(new CustomEvent('kfa-toggle-sidebar'))}
-                        className="md:hidden p-2 -ml-2 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+                        className="md:hidden size-10 -ml-1.5 flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
                         aria-label="Toggle Menu"
                     >
                         <span className="material-symbols-outlined text-2xl select-none">menu</span>
@@ -210,13 +212,13 @@ export default function TeacherHeader({
                     {backLink && (
                         <Link 
                             href={backLink}
-                            className="p-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 flex items-center justify-center"
+                            className="size-9 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 flex items-center justify-center"
                             aria-label="Go Back"
                         >
                             <span className="material-symbols-outlined text-2xl select-none">arrow_back</span>
                         </Link>
                     )}
-                    <h2 className="text-sm sm:text-base md:text-lg font-bold tracking-tight text-slate-800 dark:text-white truncate max-w-[140px] xs:max-w-[200px] sm:max-w-none min-w-0">{title}</h2>
+                    <h2 className="text-base md:text-lg font-bold tracking-tight text-slate-800 dark:text-white truncate min-w-0">{title}</h2>
                     {onSearchChange && (
                         <div className="hidden md:flex items-center flex-1 max-w-xs sm:max-w-md w-full">
                             <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-2 shrink-0"></div>
@@ -252,8 +254,8 @@ export default function TeacherHeader({
                         </button>
 
                         {showNotificationsDropdown && (
-                            <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-sm sm:w-80 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
-                                <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+                            <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[4rem] sm:top-full sm:mt-2 sm:w-80 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
+                                <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
                                     <span className="font-bold text-sm text-slate-800 dark:text-white">Notifications</span>
                                     {unreadCount > 0 && (
                                         <button 
@@ -265,9 +267,9 @@ export default function TeacherHeader({
                                     )}
                                 </div>
                                 
-                                <div className="max-h-64 overflow-y-auto">
+                                <div className="max-h-[60vh] sm:max-h-72 overflow-y-auto">
                                     {notifications.length === 0 ? (
-                                        <div className="px-4 py-6 text-center text-slate-400 dark:text-slate-500 text-xs">
+                                        <div className="px-4 py-8 text-center text-slate-400 dark:text-slate-500 text-xs">
                                             No notifications yet.
                                         </div>
                                     ) : (
@@ -275,11 +277,11 @@ export default function TeacherHeader({
                                             <div 
                                                 key={notif.id} 
                                                 onClick={() => handleNotificationItemClick(notif)}
-                                                className={`px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors border-b border-slate-100 dark:border-slate-700 last:border-b-0 flex flex-col gap-0.5 text-left cursor-pointer ${!notif.is_read ? 'bg-amber-500/5 dark:bg-amber-500/10 font-medium' : ''}`}
+                                                className={`px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors border-b border-slate-100 dark:border-slate-700 last:border-b-0 flex flex-col gap-0.5 text-left cursor-pointer ${!notif.is_read ? 'bg-amber-500/5 dark:bg-amber-500/10 font-medium' : ''}`}
                                             >
-                                                <div className="flex justify-between items-start gap-1">
+                                                <div className="flex justify-between items-start gap-2">
                                                     <span className={`text-xs text-slate-800 dark:text-slate-200 ${!notif.is_read ? 'font-bold' : ''}`}>{notif.title}</span>
-                                                    <span className="text-[10px] text-slate-450 dark:text-slate-500 shrink-0">
+                                                    <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0">
                                                         {new Date(notif.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}
                                                     </span>
                                                 </div>
@@ -331,16 +333,26 @@ export default function TeacherHeader({
 
             {/* Mobile Search Input Row */}
             {onSearchChange && (
-                <div className="px-4 pb-3 pt-1 md:hidden w-full border-t border-slate-100 dark:border-slate-800/50 bg-white/50 dark:bg-slate-900/50">
+                <div className="px-3 pb-2.5 pt-1 md:hidden w-full border-t border-slate-100 dark:border-slate-800/50 bg-white/60 dark:bg-slate-900/60">
                     <div className="relative group w-full">
-                        <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-lg group-focus-within:text-[#ecb613] select-none">search</span>
+                        <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xl group-focus-within:text-[#ecb613] select-none">search</span>
                         <input
-                            className="bg-slate-100 dark:bg-slate-800 border-none rounded-lg pl-9 pr-4 py-1.5 text-xs w-full focus:ring-2 focus:ring-[#ecb613]/20 transition-all outline-none text-slate-700 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500"
+                            className="bg-slate-100 dark:bg-slate-800 border-none rounded-xl pl-10 pr-9 py-2 text-sm w-full focus:ring-2 focus:ring-[#ecb613]/30 transition-all outline-none text-slate-700 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500"
                             placeholder={placeholder}
                             type="text"
                             value={searchQuery ?? ''}
                             onChange={(e) => onSearchChange(e.target.value)}
                         />
+                        {searchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => onSearchChange('')}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 size-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                                aria-label="Clear search"
+                            >
+                                <span className="material-symbols-outlined text-base">close</span>
+                            </button>
+                        )}
                     </div>
                 </div>
             )}

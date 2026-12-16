@@ -509,7 +509,7 @@ export default function StartClassModal({
                                                 )}
                                             </div>
 
-                                            <div className="flex items-center gap-1 shrink-0">
+                                            <div className="grid grid-cols-4 sm:flex sm:items-center gap-1.5 sm:gap-1 shrink-0 w-full sm:w-auto">
                                                 {(['present', 'absent', 'late', 'excused'] as const).map(st => {
                                                     const active = s.attendance === st;
                                                     const label = st === 'present' ? 'Present' : st === 'absent' ? 'Absent' : st === 'late' ? 'Late' : 'Excused';
@@ -527,7 +527,7 @@ export default function StartClassModal({
                                                             type="button"
                                                             disabled={Boolean(covered)}
                                                             onClick={() => markStudent(s.id, st)}
-                                                            className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                                                            className={`px-1.5 sm:px-2 py-2 sm:py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed text-center ${
                                                                 active
                                                                     ? activeClass
                                                                     : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
@@ -556,7 +556,7 @@ export default function StartClassModal({
                 </div>
 
                 {/* Footer */}
-                <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between gap-3 shrink-0">
+                <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
                         {!isLinkValid ? (
                             <span className="text-rose-600 dark:text-rose-400 font-semibold">Valid meeting URL required</span>
@@ -569,12 +569,12 @@ export default function StartClassModal({
                         )}
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
                         <button
                             type="button"
                             disabled={starting}
                             onClick={onClose}
-                            className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                            className="px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                         >
                             Cancel
                         </button>
@@ -582,10 +582,10 @@ export default function StartClassModal({
                             type="button"
                             disabled={!canStart}
                             onClick={handleConfirmStart}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white transition-all shadow-sm cursor-pointer"
+                            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white transition-all shadow-sm cursor-pointer"
                         >
                             {starting ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5 fill-current" />}
-                            {starting ? 'Starting...' : 'Save Attendance & Start Class'}
+                            {starting ? 'Starting...' : 'Save & Start Class'}
                         </button>
                     </div>
                 </div>

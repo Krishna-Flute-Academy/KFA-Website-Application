@@ -2390,7 +2390,7 @@ CREATE POLICY "Allow all broadcasts" ON public.broadcasts FOR ALL USING (true) W
                 <TeacherSidebar teacherProfile={teacherProfile} handleLogout={handleLogout} />
 
                 {/* Main Application Window */}
-                <main className="flex-1 flex flex-col h-screen overflow-hidden">
+                <main className="flex-1 flex flex-col min-w-0 h-[100dvh] md:h-screen overflow-hidden">
                     <TeacherHeader 
                         title="Messages & Broadcasts" 
                         avatarUrl={teacherProfile?.profile_pic_url}

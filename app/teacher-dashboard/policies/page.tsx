@@ -52,7 +52,7 @@ export default function TeacherPoliciesPage() {
     };
 
     return (
-        <div className="flex h-screen bg-[#f8f8f6] dark:bg-[#14120c] text-slate-900 dark:text-slate-100 font-sans overflow-hidden">
+        <div className="flex h-[100dvh] md:h-screen bg-[#f8f8f6] dark:bg-[#14120c] text-slate-900 dark:text-slate-100 font-sans overflow-hidden">
             <TeacherSidebar teacherProfile={teacherProfile} handleLogout={handleLogout} />
             
             <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">

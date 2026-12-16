@@ -1607,7 +1607,7 @@ export default function FeesManagementDashboard() {
                             </div>
 
                             {/* Stats Cards */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
                                 <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-5">
                                     <div className="size-12 rounded-xl bg-kfa-gold-100 dark:bg-kfa-gold-800/30 flex items-center justify-center text-kfa-gold dark:text-kfa-gold-dark">
                                         <DollarSign className="size-6" />
@@ -1862,7 +1862,7 @@ export default function FeesManagementDashboard() {
                                                     <div className="grid grid-cols-2 gap-2 text-xs">
                                                         <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-lg">
                                                             <span className="block text-[10px] font-bold text-slate-400 uppercase">Plan</span>
-                                                            <span className="font-semibold text-slate-700 dark:text-slate-350">{student.fees_basis === 'monthly' ? 'Monthly' : 'Class Basis'}</span>
+                                                            <span className="font-semibold text-slate-700 dark:text-slate-300">{student.fees_basis === 'monthly' ? 'Monthly' : 'Class Basis'}</span>
                                                         </div>
                                                         <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-lg">
                                                             <div className="flex items-center justify-between">
@@ -1956,17 +1956,17 @@ export default function FeesManagementDashboard() {
                                                             )}
                                                         </div>
                                                         <div className="flex items-center gap-2">
-                                                            <button onClick={() => openHistoryModal(student)} className="p-1.5 rounded-lg border border-slate-200 text-slate-500">
+                                                            <button onClick={() => openHistoryModal(student)} className="min-h-[38px] min-w-[38px] flex items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500">
                                                                 <History className="size-4" />
                                                             </button>
                                                             {status === 'pending_verification' ? (
-                                                                <button onClick={() => openPaymentModal(student)} className="px-3 py-1.5 text-xs font-bold bg-blue-600 text-white rounded-lg shadow-sm flex items-center gap-1">
+                                                                <button onClick={() => openPaymentModal(student)} className="min-h-[38px] px-3.5 py-2 text-xs font-bold bg-blue-600 text-white rounded-xl shadow-sm flex items-center gap-1">
                                                                     <Check className="size-3.5" />
                                                                     Review ₹
                                                                 </button>
                                                             ) : (
                                                                 status !== 'setup_required' && (
-                                                                    <button onClick={() => openPaymentModal(student)} className="px-3 py-1.5 text-xs font-black bg-[#ecb613] text-white rounded-lg shadow-sm">
+                                                                    <button onClick={() => openPaymentModal(student)} className="min-h-[38px] px-3.5 py-2 text-xs font-black bg-[#ecb613] text-slate-950 rounded-xl shadow-sm">
                                                                         Collect ₹
                                                                     </button>
                                                                 )
@@ -2482,7 +2482,7 @@ export default function FeesManagementDashboard() {
                                 </div>
 
                                 {/* Key Highlights Metric Bar */}
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-850/60 border border-slate-200/80 dark:border-slate-800/80 mb-6">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800/80 mb-6">
                                     <div className="text-left">
                                         <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Total Earned ({chartTimeframe === '6m' ? '6 Months' : chartTimeframe === '12m' ? '12 Months' : 'All Time'})</p>
                                         <p className="text-xl font-black text-slate-900 dark:text-white mt-0.5">₹{monthlyEarningsData.totalEarnings.toLocaleString('en-IN')}</p>
@@ -2820,7 +2820,7 @@ export default function FeesManagementDashboard() {
                         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
                             
                             {/* Summary widget */}
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 p-3 sm:p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-150 dark:border-slate-800">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 p-3 sm:p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-800">
                                 <div>
                                     <p className="text-[9px] font-black uppercase text-slate-400">Joining Date</p>
                                     <p className="text-xs font-bold text-slate-700 dark:text-slate-350 mt-1">

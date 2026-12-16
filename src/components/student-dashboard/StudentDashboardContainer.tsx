@@ -3195,7 +3195,7 @@ export default function StudentDashboardContainer() {
                 <div className="w-24 h-24 bg-amber-50 rounded-full flex items-center justify-center mb-6 border border-amber-100 shadow-sm">
                     <Clock className="w-12 h-12 text-amber-500" />
                 </div>
-                <h1 className="text-2xl md:text-3xl font-black text-slate-800 mb-3 tracking-tight">Account Pending Assignment</h1>
+                <h1 className="admin-page-title mb-3">Account Pending Assignment</h1>
                 <p className="text-slate-600 max-w-md font-medium leading-relaxed">
                     Welcome to the Krishna Flute Academy! You have successfully created your account.
                     Please wait for your instructor to assign you to a batch. You will have full access to your curriculum and dashboard once assigned.
@@ -4135,7 +4135,7 @@ export default function StudentDashboardContainer() {
                             <span className="inline-block px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-white/20 text-white mb-1 backdrop-blur-xs">
                                 Fee Payment Reminder
                             </span>
-                            <h3 className="text-xl font-display font-black tracking-tight">{activeFeeReminderNotification.title}</h3>
+                            <h3 className="text-lg sm:text-xl font-bold tracking-tight">{activeFeeReminderNotification.title}</h3>
                         </div>
 
                         {/* Body */}
@@ -4260,7 +4260,7 @@ export default function StudentDashboardContainer() {
                                 <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse"></span>
                                 CLASS IS LIVE
                             </div>
-                            <h3 className="text-xl font-display font-black tracking-tight text-white">{liveClassroom.name || 'Your Class'}</h3>
+                            <h3 className="text-lg sm:text-xl font-bold tracking-tight text-white">{liveClassroom.name || 'Your Class'}</h3>
                             {liveClassroom.teacher_name && (
                                 <p className="text-xs text-white/85 font-medium mt-0.5">Instructor: {liveClassroom.teacher_name}</p>
                             )}
@@ -4368,7 +4368,7 @@ export default function StudentDashboardContainer() {
                             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-black/30 text-white mb-2 backdrop-blur-xs font-mono">
                                 PAYMENT PENDING
                             </div>
-                            <h3 className="text-xl font-display font-black tracking-tight text-white">Live Class Access Restricted</h3>
+                            <h3 className="text-lg sm:text-xl font-bold tracking-tight text-white">Live Class Access Restricted</h3>
                         </div>
 
                         <div className="p-6 space-y-4 text-center">

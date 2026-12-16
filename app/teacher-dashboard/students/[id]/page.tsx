@@ -1291,10 +1291,10 @@ export default function StudentProfilePage() {
         : 100;
 
     return (
-        <div className="flex min-h-screen bg-[#f8fafc]">
+        <div className="flex min-h-screen bg-[#f8fafc] dark:bg-[#221d10]">
             <TeacherSidebar teacherProfile={teacherProfile} handleLogout={handleLogout} />
 
-            <main className="flex-1 flex flex-col min-w-0">
+            <main className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
                 <TeacherHeader 
                     title="Student Profile" 
                     avatarUrl={teacherProfile?.profile_pic_url}
@@ -1325,7 +1325,7 @@ export default function StudentProfilePage() {
                             </div>
                             <div>
                                 <div className="flex items-center justify-center sm:justify-start gap-2 mb-2 flex-wrap">
-                                    <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white leading-none">{studentInfo.name}</h1>
+                                    <h1 className="admin-page-title">{studentInfo.name}</h1>
                                     <span className="bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider">ID: #{studentInfo.id.slice(0, 4).toUpperCase()}</span>
                                     <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
                                         studentInfo.learning_mode === 'offline'
@@ -1350,7 +1350,7 @@ export default function StudentProfilePage() {
                                 </div>
                             </div>
                         </div>
-                        <div className="admin-btn-group justify-center sm:justify-end">
+                        <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2 w-full md:w-auto">
                             {teacherProfile?.role !== 'student' && (
                                 <>
                                     <button 
@@ -1365,7 +1365,7 @@ export default function StudentProfilePage() {
                                         title="Add Mentor Note"
                                     >
                                         <Lightbulb className="size-3.5 shrink-0 text-amber-500" />
-                                        <span className="hidden sm:inline">Mentor Note</span>
+                                        <span>Note</span>
                                     </button>
                                     <button 
                                         onClick={() => setIsMessageModalOpen(true)}
@@ -1373,7 +1373,7 @@ export default function StudentProfilePage() {
                                         title="Message Student"
                                     >
                                         <Mail className="size-3.5 shrink-0" />
-                                        <span className="hidden sm:inline">Message</span>
+                                        <span>Message</span>
                                     </button>
                                     <Link 
                                         href={`/teacher-dashboard/students/${studentId}/edit`}
@@ -1381,7 +1381,7 @@ export default function StudentProfilePage() {
                                         title="Edit Profile"
                                     >
                                         <Edit className="size-3.5 shrink-0" />
-                                        <span className="hidden sm:inline">Edit Profile</span>
+                                        <span>Edit</span>
                                     </Link>
                                     {teacherProfile?.role === 'admin' && (
                                         <>
@@ -1393,7 +1393,7 @@ export default function StudentProfilePage() {
                                                         title="Pause Learning (Temporary Break)"
                                                     >
                                                         <span className="material-symbols-outlined text-sm shrink-0">pause_circle</span>
-                                                        <span className="hidden sm:inline">Pause Learning</span>
+                                                        <span>Pause</span>
                                                     </button>
                                                     <button
                                                         onClick={handleArchiveStudent}
@@ -1401,7 +1401,7 @@ export default function StudentProfilePage() {
                                                         title="Archive Student (Conclude Enrollment)"
                                                     >
                                                         <span className="material-symbols-outlined text-sm shrink-0">archive</span>
-                                                        <span className="hidden sm:inline">Archive Student</span>
+                                                        <span>Archive</span>
                                                     </button>
                                                 </>
                                             )}
@@ -1413,7 +1413,7 @@ export default function StudentProfilePage() {
                                                         title="Resume Learning"
                                                     >
                                                         <span className="material-symbols-outlined text-sm shrink-0">play_circle</span>
-                                                        <span className="hidden sm:inline">Resume Learning</span>
+                                                        <span>Resume</span>
                                                     </button>
                                                     <button
                                                         onClick={handleArchiveStudent}
@@ -1421,7 +1421,7 @@ export default function StudentProfilePage() {
                                                         title="Archive Student (Conclude Enrollment)"
                                                     >
                                                         <span className="material-symbols-outlined text-sm shrink-0">archive</span>
-                                                        <span className="hidden sm:inline">Archive Student</span>
+                                                        <span>Archive</span>
                                                     </button>
                                                 </>
                                             )}
@@ -1432,7 +1432,7 @@ export default function StudentProfilePage() {
                                                     title="Re-enroll Student (Allocate Batch)"
                                                 >
                                                     <span className="material-symbols-outlined text-sm shrink-0">unarchive</span>
-                                                    <span className="hidden sm:inline">Re-enroll Student</span>
+                                                    <span>Re-enroll</span>
                                                 </button>
                                             )}
                                         </>
@@ -1700,7 +1700,7 @@ export default function StudentProfilePage() {
                                             <span>Individualized Pacing Portal</span>
                                         </div>
                                         <div>
-                                            <h1 className="text-2xl md:text-3.5xl font-black tracking-tight leading-none text-white font-sans drop-shadow-sm">
+                                            <h1 className="text-xl sm:text-2xl md:text-[1.75rem] font-extrabold tracking-tight leading-tight text-white drop-shadow-sm">
                                                 Curriculum Pacing — {studentInfo.name}
                                             </h1>
                                             <p className="text-xs md:text-sm text-teal-50/90 font-medium leading-relaxed mt-2">
@@ -2267,10 +2267,10 @@ export default function StudentProfilePage() {
                                         </div>
 
                                         {/* Simplified Calendar Grid */}
-                                        <div className="grid grid-cols-7 gap-3 text-center text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-6">
+                                        <div className="grid grid-cols-7 gap-1.5 sm:gap-3 text-center text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-4 sm:mb-6">
                                             <div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>
                                         </div>
-                                        <div className="grid grid-cols-7 gap-3">
+                                        <div className="grid grid-cols-7 gap-1.5 sm:gap-3">
                                             {getDaysInMonth(viewDate).map((day, i) => {
                                                 if (!day) return <div key={`empty-${i}`} className="aspect-square" />;
                                                 

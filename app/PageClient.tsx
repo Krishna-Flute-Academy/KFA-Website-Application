@@ -643,7 +643,7 @@ Hello Krishna Flute Academy, I have an inquiry!
                                             {slide.badge}
                                         </div>
                                         <h1 className="text-2xl sm:text-3xl md:text-5xl lg:text-6xl font-extrabold leading-tight tracking-tight text-white drop-shadow-md">
-                                            <span className="font-serif italic font-light text-slate-100">{slide.titlePart1}</span><br />
+                                            <span className="font-sans font-semibold text-slate-100">{slide.titlePart1}</span><br />
                                             <span className="text-yellow-400 font-bold">{slide.titlePart2}</span>
                                         </h1>
                                         <p className="text-xs sm:text-sm md:text-lg text-slate-200 line-clamp-2 sm:line-clamp-3 md:line-clamp-none max-w-xl leading-relaxed">

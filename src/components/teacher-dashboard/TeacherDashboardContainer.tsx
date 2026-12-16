@@ -327,8 +327,13 @@ export default function TeacherDashboardContainer() {
                 };
                 const serialized = JSON.stringify(cacheData);
                 localStorage.setItem('kfa_admin_dashboard_cache', serialized);
-                localStorage.setItem(`teacherDashboardCache_${teacherProfile.id}`, serialized);
-            } catch (e) { console.error('Cache save error:', e); }
+            } catch {
+                // Evict stale duplicate dashboard cache keys if quota is tight
+                try {
+                    localStorage.removeItem('kfa_admin_dashboard_cache');
+                    localStorage.removeItem(`teacherDashboardCache_${teacherProfile.id}`);
+                } catch {}
+            }
         }, 300);
         return () => clearTimeout(cacheTimer);
     }, [teacherProfile, stats, feesStats, recentSubmissions, classroomSchedules, temporaryClasses, upcomingClasses, forgottenClasses, classrooms, unassignedStudents, pendingLeaves, pendingPayments, dueStudents, pendingSubmissionsList, teachers, classroomStudents, classroomStudentDetails, tempClassOverrides, rescheduledOutByDateMap, excusedByDateMap, weekHolidays]);
@@ -1808,7 +1813,7 @@ export default function TeacherDashboardContainer() {
             {sidePanelOpen && (
                 <>
                     <div className="fixed inset-0 bg-black/30 z-40 backdrop-blur-sm" onClick={() => setSidePanelOpen(false)} />
-                    <div className="fixed right-0 top-0 h-full w-full sm:w-[450px] bg-white dark:bg-slate-900 z-50 shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col animate-in slide-in-from-right text-left">
+                    <div className="fixed right-0 top-0 h-[100dvh] w-full sm:w-[450px] bg-white dark:bg-slate-900 z-50 shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col animate-in slide-in-from-right text-left">
                         <div className="p-4 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50">
                             <div>
                                 <h3 className="font-bold text-base sm:text-lg text-slate-900 dark:text-white">Classes for {selectedDateStr}</h3>
@@ -1982,7 +1987,7 @@ export default function TeacherDashboardContainer() {
             {showTempModal && (
                 <>
                     <div className="fixed inset-0 bg-black/40 z-50 backdrop-blur-sm" onClick={() => { setShowTempModal(false); setStudentSearchQuery(''); }} />
-                    <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[92%] max-w-[480px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-[60] p-6 text-left flex flex-col max-h-[90vh] overflow-hidden">
+                    <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[94%] max-w-[480px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-[60] p-4 sm:p-6 text-left flex flex-col max-h-[90dvh] overflow-hidden">
                         <div className="flex items-center justify-between mb-4 shrink-0 pb-3 border-b border-slate-100 dark:border-slate-800">
                             <div>
                                 <h3 className="font-bold text-base sm:text-lg text-slate-900 dark:text-white">Create Special Session</h3>
@@ -2173,7 +2178,7 @@ export default function TeacherDashboardContainer() {
             {showEditTempModal && editingSpecialSession && (
                 <>
                     <div className="fixed inset-0 bg-black/40 z-50 backdrop-blur-sm" onClick={() => setShowEditTempModal(false)} />
-                    <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[92%] max-w-[480px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-[60] p-6 text-left flex flex-col max-h-[90vh] overflow-hidden">
+                    <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[94%] max-w-[480px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 z-[60] p-4 sm:p-6 text-left flex flex-col max-h-[90dvh] overflow-hidden">
                         <div className="flex items-center justify-between mb-4 shrink-0 pb-3 border-b border-slate-100 dark:border-slate-800">
                             <div>
                                 <h3 className="font-bold text-base sm:text-lg text-slate-900 dark:text-white">Edit Special Session</h3>

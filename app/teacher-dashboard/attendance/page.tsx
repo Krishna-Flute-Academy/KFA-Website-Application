@@ -5548,7 +5548,53 @@ function AttendancePageContent() {
                                             </span>
                                         </div>
                                         {completedMissedLogs.length > 0 ? (
-                                            <div className="overflow-x-auto">
+                                            <>
+                                                {/* Mobile Card View for Completed Makeups */}
+                                                <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                                                    {completedMissedLogs.map((log) => (
+                                                        <div key={`mob-comp-${log.id}`} className="p-4 space-y-2.5">
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => openStudentAttendanceModal(log.student_id, log.student_name, log.student_profile_pic_url)}
+                                                                    className="flex items-center gap-2.5 min-w-0 text-left"
+                                                                >
+                                                                    <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0">
+                                                                        {log.student_profile_pic_url ? (
+                                                                            <img src={log.student_profile_pic_url} alt={log.student_name} className="w-full h-full object-cover" />
+                                                                        ) : (
+                                                                            <span className="text-[#ecb613] font-black text-xs">{log.student_name.charAt(0)}</span>
+                                                                        )}
+                                                                    </div>
+                                                                    <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">{log.student_name}</span>
+                                                                </button>
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400 shrink-0">
+                                                                    <Check className="w-3 h-3" /> Success
+                                                                </span>
+                                                            </div>
+                                                            <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl">
+                                                                <div className="min-w-0">
+                                                                    <span className="block text-[9px] font-bold uppercase text-slate-400">Missed Class</span>
+                                                                    <span className="font-bold text-slate-800 dark:text-slate-200 block truncate">{log.classroom_name}</span>
+                                                                    <span className="text-[10px] text-slate-400">{formatLocalDateStr(log.date, true)}</span>
+                                                                </div>
+                                                                <div className="min-w-0">
+                                                                    <span className="block text-[9px] font-bold uppercase text-slate-400">Makeup Attended</span>
+                                                                    <span className="font-bold text-slate-800 dark:text-slate-200 block truncate">
+                                                                        {classrooms.find(c => c.id === log.scheduledMakeup?.target_classroom_id)?.name || 'Classroom'}
+                                                                    </span>
+                                                                    <span className="text-[10px] text-slate-400">
+                                                                        {log.scheduledMakeup ? formatLocalDateStr(log.scheduledMakeup.override_date, true) : ''}
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                            {log.scheduledMakeup?.reason && (
+                                                                <p className="text-[11px] text-slate-500 italic">{stripMissedDateTag(log.scheduledMakeup.reason)}</p>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                                <div className="hidden md:block overflow-x-auto">
                                                 <table className="w-full text-left border-collapse min-w-[700px]">
                                                     <thead>
                                                         <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700">
@@ -5612,7 +5658,8 @@ function AttendancePageContent() {
                                                         ))}
                                                     </tbody>
                                                 </table>
-                                            </div>
+                                                </div>
+                                            </>
                                         ) : (
                                             <div className="py-16 text-center">
                                                 <CheckCircle2 className="w-10 h-10 text-slate-350 mx-auto mb-3" />
@@ -5630,29 +5677,29 @@ function AttendancePageContent() {
                             {mode === 'leaves' && (
                                 <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-300 text-left">
                                     {/* Leaves Filters */}
-                                    <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                        <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+                                    <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
+                                        <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700 overflow-x-auto scrollbar-none whitespace-nowrap">
                                             <button 
                                                 onClick={() => setLeavesFilter('all')}
-                                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${leavesFilter === 'all' ? 'bg-[#ecb613] text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
+                                                className={`px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${leavesFilter === 'all' ? 'bg-[#ecb613] text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
                                             >
                                                 All Requests
                                             </button>
                                             <button 
                                                 onClick={() => setLeavesFilter('pending')}
-                                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${leavesFilter === 'pending' ? 'bg-[#ecb613] text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
+                                                className={`px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${leavesFilter === 'pending' ? 'bg-[#ecb613] text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
                                             >
                                                 Pending
                                             </button>
                                             <button 
                                                 onClick={() => setLeavesFilter('approved')}
-                                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${leavesFilter === 'approved' ? 'bg-[#ecb613] text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
+                                                className={`px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${leavesFilter === 'approved' ? 'bg-[#ecb613] text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
                                             >
                                                 Approved
                                             </button>
                                             <button 
                                                 onClick={() => setLeavesFilter('rejected')}
-                                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${leavesFilter === 'rejected' ? 'bg-[#ecb613] text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
+                                                className={`px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${leavesFilter === 'rejected' ? 'bg-[#ecb613] text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
                                             >
                                                 Rejected
                                             </button>
@@ -5663,13 +5710,118 @@ function AttendancePageContent() {
                                     </div>
 
                                     {/* Leaves List */}
-                                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden p-5">
+                                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden p-3 sm:p-5">
                                         {leavesLoading ? (
                                             <div className="flex items-center justify-center py-12">
                                                 <Loader2 className="size-8 animate-spin text-[#ecb613]" />
                                             </div>
                                         ) : leaveRequests.filter(r => leavesFilter === 'all' || r.status === leavesFilter).length > 0 ? (
-                                            <div className="overflow-x-auto">
+                                            <>
+                                                {/* Mobile Card View for Leave Requests */}
+                                                <div className="md:hidden space-y-3">
+                                                    {leaveRequests
+                                                        .filter(r => leavesFilter === 'all' || r.status === leavesFilter)
+                                                        .map((request) => (
+                                                            <div key={`mob-leave-${request.id}`} className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 space-y-3">
+                                                                <div className="flex items-start justify-between gap-2">
+                                                                    <div className="flex items-center gap-2.5 min-w-0">
+                                                                        <div className="size-9 rounded-full bg-[#ecb613]/10 text-[#ecb613] font-bold text-xs flex items-center justify-center overflow-hidden shrink-0">
+                                                                            {request.users?.profile_pic_url ? (
+                                                                                <img src={request.users.profile_pic_url} alt="" className="size-full object-cover" />
+                                                                            ) : (
+                                                                                request.users?.name?.charAt(0) || 'S'
+                                                                            )}
+                                                                        </div>
+                                                                        <div className="min-w-0">
+                                                                            <p className="text-xs font-black text-slate-900 dark:text-white truncate">{request.users?.name || 'Unknown'}</p>
+                                                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{request.classrooms?.name || 'Unknown Classroom'}</p>
+                                                                        </div>
+                                                                    </div>
+                                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0 ${
+                                                                        request.status === 'approved'
+                                                                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
+                                                                            : request.status === 'cancelled'
+                                                                                ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                                                                                : request.status === 'rejected'
+                                                                                    ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/30 dark:text-rose-400'
+                                                                                    : 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400'
+                                                                    }`}>
+                                                                        {request.status === 'cancelled' ? 'Cancelled' : request.status}
+                                                                    </span>
+                                                                </div>
+
+                                                                <div className="flex items-center justify-between text-xs bg-white dark:bg-slate-900 px-3 py-2 rounded-xl border border-slate-200/70 dark:border-slate-800">
+                                                                    <span className="text-[10px] font-bold uppercase text-slate-400">Requested Date</span>
+                                                                    <span className="font-bold text-slate-800 dark:text-slate-200">{formatLocalDateStr(request.class_date, true)}</span>
+                                                                </div>
+
+                                                                {request.reason && (
+                                                                    <p className="text-xs text-slate-600 dark:text-slate-400 italic bg-white/70 dark:bg-slate-800/40 px-3 py-2 rounded-xl border border-slate-100 dark:border-slate-800">
+                                                                        “{request.reason}”
+                                                                    </p>
+                                                                )}
+
+                                                                {request.status === 'approved' && request.scheduledMakeup && (
+                                                                    <div className="text-[11px] bg-white dark:bg-slate-900 px-3 py-2 rounded-xl border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2">
+                                                                        <span className="font-bold text-slate-700 dark:text-slate-300 truncate">
+                                                                            Makeup: {formatLocalDateStr(request.scheduledMakeup.override_date)} • {resolveClassroomName(request.scheduledMakeup.target_classroom_id)}
+                                                                        </span>
+                                                                    </div>
+                                                                )}
+
+                                                                {request.status === 'pending' ? (
+                                                                    <div className="grid grid-cols-2 gap-2 pt-1">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleApproveLeave(request)}
+                                                                            className="min-h-[40px] px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                                                                        >
+                                                                            <Check className="size-4" /> Approve
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleRejectLeave(request)}
+                                                                            className="min-h-[40px] px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-950/30 dark:text-rose-400 border border-rose-200 dark:border-rose-800 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                                                                        >
+                                                                            <X className="size-4" /> Reject
+                                                                        </button>
+                                                                    </div>
+                                                                ) : request.status === 'approved' && !request.isMakeupCompleted ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            const targetClassroomName = request.classrooms?.name || resolveClassroomName(request.classroom_id);
+                                                                            setMakeupStudent({
+                                                                                student_id: request.student_id,
+                                                                                student_name: request.users?.name || 'Student',
+                                                                                student_profile_pic_url: request.users?.profile_pic_url,
+                                                                                date: request.class_date,
+                                                                                classroom_name: targetClassroomName,
+                                                                                classroom_id: request.classroom_id
+                                                                            });
+                                                                            if (request.scheduledMakeup && !request.isMakeupMissed) {
+                                                                                setMakeupDate(request.scheduledMakeup.override_date);
+                                                                                setMakeupClassroomId(request.scheduledMakeup.target_classroom_id);
+                                                                                setMakeupReason(stripMissedDateTag(request.scheduledMakeup.reason || ''));
+                                                                                setEditingMakeupId(request.scheduledMakeup.id?.startsWith('ob_') ? null : request.scheduledMakeup.id);
+                                                                            } else {
+                                                                                setMakeupDate(request.class_date);
+                                                                                setMakeupClassroomId(classrooms[0]?.id || '');
+                                                                                setMakeupReason(`Makeup for approved leave on ${formatLocalDateStr(request.class_date)}`);
+                                                                                setEditingMakeupId(null);
+                                                                            }
+                                                                            setShowMakeupModal(true);
+                                                                        }}
+                                                                        className="w-full min-h-[40px] px-3 py-2 bg-[#ecb613] hover:bg-amber-500 text-slate-950 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                                                                    >
+                                                                        <span>{request.scheduledMakeup && !request.isMakeupMissed ? 'Reschedule Makeup' : 'Schedule Makeup'}</span>
+                                                                        <ArrowRight className="size-3.5" />
+                                                                    </button>
+                                                                ) : null}
+                                                            </div>
+                                                        ))}
+                                                </div>
+                                                <div className="hidden md:block overflow-x-auto">
                                                 <table className="w-full text-left border-collapse min-w-[850px]">
                                                     <thead>
                                                         <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700">
@@ -5849,7 +6001,8 @@ function AttendancePageContent() {
                                                             ))}
                                                     </tbody>
                                                 </table>
-                                            </div>
+                                                </div>
+                                            </>
                                         ) : (
                                             <div className="py-16 text-center">
                                                 <Calendar className="w-10 h-10 text-slate-300 mx-auto mb-3" />
