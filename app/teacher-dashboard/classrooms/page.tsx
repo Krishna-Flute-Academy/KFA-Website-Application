@@ -430,10 +430,24 @@ export default function ClassroomsPage() {
                 if (error) throw error;
 
                 if (room.classroom_id) {
-                    await supabaseAuth
-                        .from('classrooms')
-                        .update({ status: 'archived' })
-                        .eq('id', room.classroom_id);
+                    await Promise.all([
+                        supabaseAuth
+                            .from('classrooms')
+                            .update({ status: 'archived' })
+                            .eq('id', room.classroom_id),
+                        supabaseAuth
+                            .from('session_student_overrides')
+                            .update({ booking_status: 'cancelled' })
+                            .eq('target_classroom_id', room.classroom_id)
+                            .in('booking_status', ['scheduled'])
+                    ]);
+                }
+
+                if (typeof window !== 'undefined') {
+                    try {
+                        localStorage.removeItem('kfa_classrooms_cache');
+                        localStorage.removeItem('kfa_admin_dashboard_cache');
+                    } catch {}
                 }
 
                 const newBinItem: DeletedClassroomItem = {
@@ -772,42 +786,62 @@ export default function ClassroomsPage() {
                 return;
             }
 
-            const { data: profile } = await supabaseAuth
+            const profileReq = supabaseAuth
                 .from('users')
                 .select('id, name, email, phone, role, profile_pic_url')
                 .eq('id', session.user.id)
                 .single();
-            setTeacherProfile(profile);
 
-            if (!profile) return;
+            const cachedRoleHint = typeof window !== 'undefined' ? localStorage.getItem('kfa-user-role') : null;
+            let profile: any = null;
+            let isAdminUser = cachedRoleHint === 'admin';
+            if (!isAdminUser) {
+                const { data: fetchedProfile } = await profileReq;
+                profile = fetchedProfile;
+                setTeacherProfile(profile);
+                if (!profile) return;
+                isAdminUser = profile.role === 'admin';
+            }
 
-            const isAdminUser = profile.role === 'admin';
             const nowLocal = new Date();
             const todayLocalStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+            const recentCutoffDate = new Date(nowLocal);
+            recentCutoffDate.setDate(nowLocal.getDate() - 30);
+            const recentCutoffStr = `${recentCutoffDate.getFullYear()}-${String(recentCutoffDate.getMonth() + 1).padStart(2, '0')}-${String(recentCutoffDate.getDate()).padStart(2, '0')}`;
+            const excuseWindowStart = new Date(nowLocal);
+            excuseWindowStart.setDate(nowLocal.getDate() - 7);
+            const excuseWindowStartStr = `${excuseWindowStart.getFullYear()}-${String(excuseWindowStart.getMonth() + 1).padStart(2, '0')}-${String(excuseWindowStart.getDate()).padStart(2, '0')}`;
+            const excuseWindowEnd = new Date(nowLocal);
+            excuseWindowEnd.setDate(nowLocal.getDate() + 14);
+            const excuseWindowEndStr = `${excuseWindowEnd.getFullYear()}-${String(excuseWindowEnd.getMonth() + 1).padStart(2, '0')}-${String(excuseWindowEnd.getDate()).padStart(2, '0')}`;
+
             const classroomColumns = 'id, name, description, teacher_id, status, type, is_live, live_session_started_at, live_meeting_link, created_at';
             const tempClassColumns = 'id, title, classroom_id, teacher_id, class_date, start_time, end_time, purpose, credit_treatment, lifecycle_status';
             const holidayColumns = 'id, classroom_id, holiday_date, holiday_type, alternative_date, alternative_start_time, alternative_end_time, reason, status';
 
-            // Stage 1: Fetch teachers, classrooms, temporary classes, holidays, today's leaves/excused (and for admin, ALL rosters & schedules) in ONE parallel round-trip!
-            const teachersReq = fetchAcademyTeachers(supabaseAuth, profile.id);
+            // Stage 1: Fetch profile (if admin hint), teachers, classrooms, temporary classes, holidays, today's leaves/excused, and scoped rosters in ONE parallel round-trip!
+            const teachersReq = fetchAcademyTeachers(supabaseAuth, session.user.id);
             const classroomsQuery = supabaseAuth.from('classrooms').select(classroomColumns);
-            const roomsReq = isAdminUser ? classroomsQuery : classroomsQuery.eq('teacher_id', profile.id);
-            const tempQuery = supabaseAuth.from('temporary_classes').select(tempClassColumns).order('class_date', { ascending: false });
-            const tempReq = isAdminUser ? tempQuery : tempQuery.eq('teacher_id', profile.id);
+            const roomsReq = isAdminUser ? classroomsQuery : classroomsQuery.eq('teacher_id', session.user.id);
+            const tempQuery = supabaseAuth.from('temporary_classes').select(tempClassColumns).order('class_date', { ascending: false }).limit(100);
+            const tempReq = isAdminUser ? tempQuery : tempQuery.eq('teacher_id', session.user.id);
             const holidaysReq = supabaseAuth
                 .from('classroom_holidays')
                 .select(holidayColumns)
-                .eq('status', 'active');
+                .eq('status', 'active')
+                .or(`holiday_date.gte.${recentCutoffStr},alternative_date.gte.${recentCutoffStr}`);
             const todayApprovedLeavesReq = supabaseAuth
                 .from('leave_requests')
-                .select('student_id, classroom_id')
+                .select('student_id, classroom_id, class_date')
                 .eq('status', 'approved')
-                .eq('class_date', todayLocalStr);
+                .gte('class_date', excuseWindowStartStr)
+                .lte('class_date', excuseWindowEndStr);
             const todayExcusedAttReq = supabaseAuth
                 .from('attendance')
-                .select('student_id, classroom_id')
+                .select('student_id, classroom_id, date')
                 .eq('status', 'excused')
-                .eq('date', todayLocalStr);
+                .gte('date', excuseWindowStartStr)
+                .lte('date', excuseWindowEndStr);
 
             let teachersData: any[] | null = null;
             let roomsData: any[] | null = null;
@@ -823,6 +857,7 @@ export default function ClassroomsPage() {
 
             if (isAdminUser) {
                 const [
+                    profileRes,
                     tData,
                     roomsRes,
                     tempRes,
@@ -834,17 +869,23 @@ export default function ClassroomsPage() {
                     leavesRes,
                     excusedRes
                 ] = await Promise.all([
+                    profile ? Promise.resolve({ data: profile }) : profileReq,
                     teachersReq,
                     roomsReq,
                     tempReq,
                     holidaysReq,
                     supabaseAuth.from('batch_schedules').select('classroom_id, day_of_week, start_time, end_time').order('day_of_week', { ascending: true }).order('start_time', { ascending: true }),
-                    supabaseAuth.from('classroom_students').select('classroom_id, student_id, users!student_id(id, name, profile_pic_url, status)'),
-                    supabaseAuth.from('temporary_class_students').select('temporary_class_id, student_id, users!student_id(id, name, profile_pic_url, status)'),
-                    supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, override_date, missed_session_date, booking_status, users!student_id(id, name, profile_pic_url, status)'),
+                    supabaseAuth.from('classroom_students').select('classroom_id, student_id, users!student_id(id, name, status)'),
+                    supabaseAuth.from('temporary_class_students').select('temporary_class_id, student_id, users!student_id(id, name, status)').limit(100),
+                    supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, override_date, missed_session_date, reason, booking_status, created_at, users!student_id(id, name, status)').or(`override_date.gte.${recentCutoffStr},missed_session_date.gte.${recentCutoffStr}`),
                     todayApprovedLeavesReq,
                     todayExcusedAttReq
                 ]);
+                if (!profile) {
+                    profile = profileRes.data;
+                    setTeacherProfile(profile);
+                    if (!profile) return;
+                }
                 teachersData = tData;
                 roomsData = roomsRes.data;
                 roomsError = roomsRes.error;
@@ -944,15 +985,15 @@ export default function ClassroomsPage() {
                         ? supabaseAuth.from('batch_schedules').select('classroom_id, day_of_week, start_time, end_time').in('classroom_id', roomIds).order('day_of_week', { ascending: true }).order('start_time', { ascending: true })
                         : Promise.resolve({ data: [] }),
                     roomIds.length > 0
-                        ? supabaseAuth.from('classroom_students').select('classroom_id, student_id, users!student_id(id, name, profile_pic_url, status)').in('classroom_id', roomIds)
+                        ? supabaseAuth.from('classroom_students').select('classroom_id, student_id, users!student_id(id, name, status)').in('classroom_id', roomIds)
                         : Promise.resolve({ data: [] }),
                     tempClassIds.length > 0
-                        ? supabaseAuth.from('temporary_class_students').select('temporary_class_id, student_id, users!student_id(id, name, profile_pic_url, status)').in('temporary_class_id', tempClassIds)
+                        ? supabaseAuth.from('temporary_class_students').select('temporary_class_id, student_id, users!student_id(id, name, status)').in('temporary_class_id', tempClassIds)
                         : Promise.resolve({ data: [] }),
                     roomIds.length > 0 || tempRoomIds.length > 0
                         ? supabaseAuth
                             .from('session_student_overrides')
-                            .select('target_classroom_id, student_id, override_date, missed_session_date, booking_status, users!student_id(id, name, profile_pic_url, status)')
+                            .select('target_classroom_id, student_id, override_date, missed_session_date, reason, booking_status, users!student_id(id, name, status)')
                             .or(`override_date.eq.${todayLocalStr},missed_session_date.eq.${todayLocalStr}${tempRoomIds.length > 0 ? `,target_classroom_id.in.(${tempRoomIds.join(',')})` : ''}`)
                         : Promise.resolve({ data: [] }),
                     missingRoomTeacherIds.length > 0
@@ -973,6 +1014,17 @@ export default function ClassroomsPage() {
             setClassroomHolidays(holidaysData || []);
 
             // Build today-only incoming rescheduled students, outgoing rescheduled students, and excused keys
+            // Include linked holiday_dates for any Alternative classes running today (e.g. Thu 17 Dec on behalf of Fri 18 Dec)
+            const todayEffectiveDates = new Set<string>([todayLocalStr]);
+            const todayAltHolidayByRoom = new Map<string, string>();
+            (holidaysData || []).forEach((h: any) => {
+                if (h?.status === 'active' && h.alternative_date && String(h.alternative_date).split('T')[0] === todayLocalStr && h.holiday_date) {
+                    const hd = String(h.holiday_date).split('T')[0];
+                    todayEffectiveDates.add(hd);
+                    if (h.classroom_id) todayAltHolidayByRoom.set(h.classroom_id, hd);
+                }
+            });
+
             const incomingMap: Record<string, { id: string; name: string }[]> = {};
             const rescheduledOutSet = new Set<string>();
             (tempOverridesData || []).forEach((ov: any) => {
@@ -981,7 +1033,9 @@ export default function ClassroomsPage() {
                 if (ov.users && !isStudentOperationallyActive(ov.users.status)) return;
 
                 const ovDate = ov.override_date ? String(ov.override_date).split('T')[0] : '';
-                const missedDate = ov.missed_session_date ? String(ov.missed_session_date).split('T')[0] : '';
+                const missedDate = ov.missed_session_date
+                    ? String(ov.missed_session_date).split('T')[0]
+                    : (typeof ov.reason === 'string' ? (ov.reason.match(/\[MissedDate:(\d{4}-\d{2}-\d{2})\]/)?.[1] || '') : '');
                 const sid = ov.users?.id || ov.student_id;
 
                 if (ovDate === todayLocalStr && ov.target_classroom_id && sid && ov.users?.name) {
@@ -990,7 +1044,7 @@ export default function ClassroomsPage() {
                         incomingMap[ov.target_classroom_id].push({ id: sid, name: ov.users.name });
                     }
                 }
-                if (missedDate === todayLocalStr && sid) {
+                if (missedDate && todayEffectiveDates.has(missedDate) && sid) {
                     rescheduledOutSet.add(sid);
                 }
             });
@@ -999,13 +1053,17 @@ export default function ClassroomsPage() {
 
             const excusedSet = new Set<string>();
             (todayLeavesData || []).forEach((lv: any) => {
-                if (lv.student_id) {
+                const lvDate = lv.class_date ? String(lv.class_date).split('T')[0] : '';
+                const matchesToday = lvDate === todayLocalStr || (lv.classroom_id ? todayAltHolidayByRoom.get(lv.classroom_id) === lvDate : todayEffectiveDates.has(lvDate));
+                if (lv.student_id && matchesToday) {
                     excusedSet.add(lv.student_id);
                     if (lv.classroom_id) excusedSet.add(`${lv.classroom_id}_${lv.student_id}`);
                 }
             });
             (todayExcusedAttData || []).forEach((att: any) => {
-                if (att.student_id) {
+                const attDate = att.date ? String(att.date).split('T')[0] : '';
+                const matchesToday = attDate === todayLocalStr || (att.classroom_id ? todayAltHolidayByRoom.get(att.classroom_id) === attDate : todayEffectiveDates.has(attDate));
+                if (att.student_id && matchesToday) {
                     excusedSet.add(att.student_id);
                     if (att.classroom_id) excusedSet.add(`${att.classroom_id}_${att.student_id}`);
                 }
@@ -1048,7 +1106,7 @@ export default function ClassroomsPage() {
                 }
             }
 
-            const studentMap: Record<string, { id: string; name: string; profile_pic_url?: string }[]> = {};
+            const studentMap: Record<string, { id: string; name: string }[]> = {};
             (permStudentsData || []).forEach((row: any) => {
                 const cid = row.classroom_id;
                 if (!studentMap[cid]) studentMap[cid] = [];
@@ -1056,8 +1114,7 @@ export default function ClassroomsPage() {
                 if (row.users && isStudentOperationallyActive(row.users.status)) {
                     studentMap[cid].push({
                         id: row.users.id || row.student_id,
-                        name: row.users.name || 'Student',
-                        profile_pic_url: row.users.profile_pic_url || undefined
+                        name: row.users.name || 'Student'
                     });
                 }
             });
@@ -1077,15 +1134,14 @@ export default function ClassroomsPage() {
 
             setClassrooms(roomsWithCounts.filter(r => r.type === 'permanent'));
 
-            const tempStudentMap: Record<string, { id: string; name: string; profile_pic_url?: string }[]> = {};
+            const tempStudentMap: Record<string, { id: string; name: string }[]> = {};
             (tempStudentsData || []).forEach((row: any) => {
                 const tcid = row.temporary_class_id;
                 if (!tempStudentMap[tcid]) tempStudentMap[tcid] = [];
                 if (row.users && isStudentOperationallyActive(row.users.status) && !tempStudentMap[tcid].some(s => s.id === (row.users.id || row.student_id))) {
                     tempStudentMap[tcid].push({
                         id: row.users.id || row.student_id,
-                        name: row.users.name || 'Student',
-                        profile_pic_url: row.users.profile_pic_url || undefined
+                        name: row.users.name || 'Student'
                     });
                 }
             });
@@ -1096,8 +1152,7 @@ export default function ClassroomsPage() {
                     if (row.users && isStudentOperationallyActive(row.users.status) && !tempStudentMap[targetId].some(s => s.id === (row.users.id || row.student_id))) {
                         tempStudentMap[targetId].push({
                             id: row.users.id || row.student_id,
-                            name: row.users.name || 'Student',
-                            profile_pic_url: row.users.profile_pic_url || undefined
+                            name: row.users.name || 'Student'
                         });
                     }
                 }
@@ -1153,26 +1208,46 @@ export default function ClassroomsPage() {
         }
     }, [router]);
 
-    // SWR Cache Saver for Classrooms
+    // SWR Cache Saver for Classrooms (compact payload — strips large base64 avatars & class_logs so localStorage quota is never exceeded)
     useEffect(() => {
         if (classrooms.length === 0 && tempClassrooms.length === 0) return;
         const timer = setTimeout(() => {
             try {
                 const nowLocal = new Date();
                 const todayLocalStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+                const stripLargeFields = (room: any) => ({
+                    ...room,
+                    description: typeof room.description === 'string'
+                        ? room.description.replace(/\[class_logs:[\s\S]*?\]/g, '').trim()
+                        : room.description,
+                    students: Array.isArray(room.students)
+                        ? room.students.map((s: any) => ({ id: s.id, name: s.name }))
+                        : []
+                });
+                const compactProfile = teacherProfile
+                    ? {
+                        ...teacherProfile,
+                        profile_pic_url: teacherProfile.profile_pic_url?.startsWith('data:')
+                            ? null
+                            : teacherProfile.profile_pic_url
+                    }
+                    : null;
                 const cacheData = {
-                    classrooms,
-                    tempClassrooms,
+                    classrooms: classrooms.map(stripLargeFields),
+                    tempClassrooms: tempClassrooms.slice(0, 50).map(stripLargeFields),
                     rawSchedules,
                     classroomHolidays,
-                    teacherProfile,
+                    teacherProfile: compactProfile,
                     todayDateStr: todayLocalStr,
                     todayIncomingByRoom,
                     todayRescheduledOutIds,
                     todayExcusedKeys
                 };
                 localStorage.setItem('kfa_classrooms_cache', JSON.stringify(cacheData));
-            } catch (e) { console.error('Classrooms cache save error:', e); }
+            } catch {
+                // If storage quota is tight, drop stale cache quietly instead of throwing
+                try { localStorage.removeItem('kfa_classrooms_cache'); } catch {}
+            }
         }, 300);
         return () => clearTimeout(timer);
     }, [classrooms, tempClassrooms, rawSchedules, classroomHolidays, teacherProfile, todayIncomingByRoom, todayRescheduledOutIds, todayExcusedKeys]);
@@ -2079,7 +2154,7 @@ export default function ClassroomsPage() {
                                     </div>
                                     <div className="min-w-0">
                                         <p className="text-slate-500 dark:text-slate-400 text-[10px] sm:text-xs font-semibold truncate leading-tight">Online Classes</p>
-                                        <p className="text-base sm:text-xl font-black text-slate-900 dark:text-white leading-snug mt-0.5">0</p>
+                                        <p className="text-base sm:text-xl font-black text-slate-900 dark:text-white leading-snug mt-0.5">{displayedClassrooms.filter(r => r.description?.includes('[delivery_format:online]')).length}</p>
                                     </div>
                                 </div>
                                 <div className="bg-white dark:bg-slate-900 p-3 sm:p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-3">
@@ -2088,7 +2163,7 @@ export default function ClassroomsPage() {
                                     </div>
                                     <div className="min-w-0">
                                         <p className="text-slate-500 dark:text-slate-400 text-[10px] sm:text-xs font-semibold truncate leading-tight">Offline Classes</p>
-                                        <p className="text-base sm:text-xl font-black text-slate-900 dark:text-white leading-snug mt-0.5">{displayedClassrooms.length}</p>
+                                        <p className="text-base sm:text-xl font-black text-slate-900 dark:text-white leading-snug mt-0.5">{displayedClassrooms.filter(r => !r.description?.includes('[delivery_format:online]')).length}</p>
                                     </div>
                                 </div>
                                 <div className="bg-[#ecb613] p-3 sm:p-3.5 rounded-xl border border-[#ecb613] shadow-xs flex items-center gap-3 text-slate-900">

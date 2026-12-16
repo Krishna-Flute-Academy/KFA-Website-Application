@@ -312,8 +312,11 @@ export async function scheduleMakeupInExistingClass(
     });
 
     if (insertError) {
-        if (insertError.code === '23505' || insertError.message?.includes('unique constraint') || insertError.message?.includes('active booking already exists')) {
+        if (insertError.message?.includes('active makeup booking already exists')) {
             throw new Error(`This student already has an active makeup booking for missed class on ${missedSessionDate}.`);
+        }
+        if (insertError.code === '23505' || insertError.message?.includes('unique constraint')) {
+            throw new Error(`${studentName || 'This student'} already has a booking record in "${classroom.name}" on ${makeupDate}. Please select a different class/date or create a new Special 1-on-1 Session.`);
         }
         let msg = insertError.message || 'Failed to book makeup session.';
         if (studentName && studentId && msg.includes(studentId)) {
@@ -333,6 +336,15 @@ export async function scheduleMakeupInExistingClass(
         }]);
     } catch (notifErr) {
         console.warn('[MakeupSessions] Could not send student notification:', notifErr);
+    }
+
+    if (typeof window !== 'undefined') {
+        try {
+            localStorage.removeItem('kfa_classrooms_cache');
+            localStorage.removeItem('kfa_admin_dashboard_cache');
+        } catch {
+            // ignore storage errors
+        }
     }
 
     return { success: true, override };
@@ -456,4 +468,97 @@ export async function cancelMakeup(
 
     if (error) throw error;
     return { success: true, override: cancelledOverride };
+}
+
+/**
+ * One-click revert: cancels a student's active reschedule/makeup override in (targetClassroomId, overrideDate)
+ * so the student immediately returns to their original permanent class across Dashboard, Attendance, and Classrooms.
+ * If the target classroom was a Temporary / Special Session with no other active students remaining,
+ * it also soft-cancels the empty temporary session automatically.
+ */
+export async function revertStudentRescheduleToOriginalClass(
+    supabaseClient: any,
+    input: {
+        studentId: string;
+        targetClassroomId: string;
+        overrideDate: string;
+        isTemporaryClassroom?: boolean;
+        reason?: string;
+    }
+): Promise<{ success: boolean; cancelledCount: number; cancelledEmptyTempSession: boolean }> {
+    const { studentId, targetClassroomId, overrideDate, isTemporaryClassroom = false, reason } = input;
+    if (!studentId || !targetClassroomId || !overrideDate) {
+        throw new Error('Student, classroom, and date are required to return student to original class.');
+    }
+
+    const cleanDate = String(overrideDate).split('T')[0];
+
+    // 1. Find active override(s) for this student in this target slot/date
+    const { data: overrides, error: findErr } = await supabaseClient
+        .from('session_student_overrides')
+        .select('id, booking_status')
+        .eq('student_id', studentId)
+        .eq('target_classroom_id', targetClassroomId)
+        .eq('override_date', cleanDate);
+
+    if (findErr) throw findErr;
+
+    const activeOverrides = (overrides || []).filter((o: any) => {
+        const st = (o.booking_status || 'scheduled').toLowerCase();
+        return st === 'scheduled';
+    });
+
+    if (activeOverrides.length === 0) {
+        throw new Error('No active rescheduled booking found for this student in this class.');
+    }
+
+    // 2. Cancel each active override via the authoritative cancel_makeup_session RPC
+    for (const ov of activeOverrides) {
+        await cancelMakeup(supabaseClient, ov.id, reason || 'Returned to original class');
+    }
+
+    // 3. If this was a Temporary / Special Session and no active students remain, auto-cancel the empty session
+    let cancelledEmptyTempSession = false;
+    if (isTemporaryClassroom) {
+        const { data: remainingOverrides } = await supabaseClient
+            .from('session_student_overrides')
+            .select('id, booking_status')
+            .eq('target_classroom_id', targetClassroomId)
+            .eq('override_date', cleanDate);
+
+        const stillActive = (remainingOverrides || []).filter((o: any) => {
+            const st = (o.booking_status || 'scheduled').toLowerCase();
+            return st === 'scheduled';
+        });
+
+        if (stillActive.length === 0) {
+            await Promise.all([
+                supabaseClient
+                    .from('temporary_classes')
+                    .update({ lifecycle_status: 'cancelled' })
+                    .eq('classroom_id', targetClassroomId),
+                supabaseClient
+                    .from('classrooms')
+                    .update({ status: 'archived' })
+                    .eq('id', targetClassroomId)
+            ]);
+            cancelledEmptyTempSession = true;
+        }
+    }
+
+    // 4. Invalidate stale dashboard & classrooms caches so all views reflect the return immediately
+    if (typeof window !== 'undefined') {
+        try {
+            localStorage.removeItem('kfa_classrooms_cache');
+            localStorage.removeItem('kfa_admin_dashboard_cache');
+        } catch {
+            // ignore storage errors
+        }
+    }
+
+    return {
+        success: true,
+        cancelledCount: activeOverrides.length,
+        cancelledEmptyTempSession
+    };
 }

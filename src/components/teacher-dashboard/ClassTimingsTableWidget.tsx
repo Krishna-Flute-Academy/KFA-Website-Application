@@ -6,6 +6,8 @@ import { Search, Clock, Calendar, Video, Laptop, CalendarDays, ArrowRight, X, Us
 
 import { parseDayAndStartFromClassroom } from '../../lib/classroomSort';
 import { endActiveClass } from '../../lib/class-session-lifecycle';
+import { revertStudentRescheduleToOriginalClass } from '../../lib/makeup-sessions';
+import { supabaseAuth } from '../../lib/supabase-auth';
 import StudentProfilePopupModal from './students/StudentProfilePopupModal';
 import { ArrangeMakeupModal } from '../makeup/ArrangeMakeupModal';
 import StartClassModal from './StartClassModal';
@@ -55,8 +57,8 @@ interface ClassTimingsTableWidgetProps {
     temporaryClasses: TemporaryClass[];
     classroomStudents: Record<string, string[]>;
     classroomStudentDetails?: Record<string, { id: string; name: string }[]>;
-    tempClassOverrides: Record<string, { override_date: string, student_name: string, student_id?: string, missed_session_date?: string | null, booking_status?: string | null }[]>;
-    rescheduledOutByDateMap?: Record<string, { student_id: string; target_classroom_id: string; override_date: string }[]>;
+    tempClassOverrides: Record<string, { override_date: string, student_name: string, student_id?: string, missed_session_date?: string | null, booking_status?: string | null, created_at?: string | null }[]>;
+    rescheduledOutByDateMap?: Record<string, { student_id: string; target_classroom_id: string; override_date: string; created_at?: string | null }[]>;
     classrooms?: any[];
     classroomHolidays?: ClassroomHolidayItem[];
     excusedByDateMap?: Record<string, string[]>;
@@ -185,16 +187,48 @@ export default function ClassTimingsTableWidget({
         };
     }, []);
 
-    // Student Profile Popup + Reschedule (ArrangeMakeupModal) state
+    // Student Profile Popup + Reschedule (ArrangeMakeupModal) + 1-click Return to Original Class state
     const [selectedStudentContext, setSelectedStudentContext] = useState<{
         id: string;
         name: string;
         batchName: string;
         classroomId: string | null;
         targetDate: string;
+        isIncomingReschedule?: boolean;
+        isTemporaryRow?: boolean;
     } | null>(null);
     const [showProfilePopup, setShowProfilePopup] = useState(false);
     const [showRescheduleModal, setShowRescheduleModal] = useState(false);
+    const [isReturningToOriginal, setIsReturningToOriginal] = useState(false);
+
+    const handleReturnToOriginalClass = async () => {
+        if (!selectedStudentContext?.id || !selectedStudentContext.classroomId || !selectedStudentContext.targetDate || isReturningToOriginal) return;
+        setIsReturningToOriginal(true);
+        try {
+            const res = await revertStudentRescheduleToOriginalClass(supabaseAuth, {
+                studentId: selectedStudentContext.id,
+                targetClassroomId: selectedStudentContext.classroomId,
+                overrideDate: selectedStudentContext.targetDate,
+                isTemporaryClassroom: Boolean(selectedStudentContext.isTemporaryRow)
+            });
+            setShowProfilePopup(false);
+            setSessionToast({
+                type: 'success',
+                text: res.cancelledEmptyTempSession
+                    ? `Returned ${selectedStudentContext.name} to their original class and removed the empty makeup session.`
+                    : `Returned ${selectedStudentContext.name} to their original class.`
+            });
+            onDataRefresh?.();
+        } catch (err: any) {
+            console.error('Error returning student to original class:', err);
+            setSessionToast({
+                type: 'error',
+                text: err?.message || 'Failed to return student to original class.'
+            });
+        } finally {
+            setIsReturningToOriginal(false);
+        }
+    };
 
     const isSearching = searchQuery.trim().length > 0;
 
@@ -275,6 +309,7 @@ export default function ClassTimingsTableWidget({
                 if (sch.day_of_week === dow || parsed.dayOfWeek === dow) {
                     processedRoomIds.add(sch.classroom_id);
                     const holidayOff = holidayOffByKey.get(`${sch.classroom_id}_${targetDateForDow}`) || null;
+                    if (holidayOff) return; // Do not show Class Off / shifted classes on their original day (prevents repeat rows)
                     const desc = roomMeta?.description || sch.classroom_description || '';
                     const isOnline = desc.includes('[delivery_format:online]');
                     const students = getRosterItems(sch.classroom_id, targetDateForDow);
@@ -311,6 +346,7 @@ export default function ClassTimingsTableWidget({
                     if (parsed.dayOfWeek === dow) {
                         processedRoomIds.add(room.id);
                         const holidayOff = holidayOffByKey.get(`${room.id}_${targetDateForDow}`) || null;
+                        if (holidayOff) return; // Do not show Class Off / shifted classes on their original day (prevents repeat rows)
                         const desc = room.description || '';
                         const isOnline = desc.includes('[delivery_format:online]');
                         const students = getRosterItems(room.id, targetDateForDow);
@@ -378,6 +414,7 @@ export default function ClassTimingsTableWidget({
                     isOnline,
                     isPermanent: false,
                     isAlternativeShift: true,
+                    holidayDate: hDateStr,
                     shiftedFromLabel: origDateLabel,
                     students,
                     displayType: 'Alternative',
@@ -465,6 +502,73 @@ export default function ClassTimingsTableWidget({
         return byDay;
     }, [classroomSchedules, temporaryClasses, classroomStudents, classroomStudentDetails, tempClassOverrides, classrooms, classroomById, classroomHolidays]);
 
+    // Helper: effective dates for a row (includes original holiday_date for shifted Alternative classes)
+    const getRowEffectiveDates = (row: any): string[] => {
+        const dates: string[] = [];
+        if (row?.targetDate) dates.push(String(row.targetDate).split('T')[0]);
+        if (row?.holidayDate) {
+            const hd = String(row.holidayDate).split('T')[0];
+            if (hd && !dates.includes(hd)) dates.push(hd);
+        }
+        return dates;
+    };
+
+    // Helper: find latest active incoming override for (studentId, classroomId, targetDate)
+    const getLatestIncomingOverrideForRow = (studentId: string, classroomId: string | null | undefined, targetDate: string) => {
+        if (!classroomId || !targetDate) return null;
+        const cleanDate = String(targetDate).split('T')[0];
+        const matching = (tempClassOverrides[classroomId] || []).filter(ov => {
+            const st = (ov.booking_status || '').toLowerCase();
+            return ov.student_id === studentId && String(ov.override_date || '').split('T')[0] === cleanDate && st !== 'cancelled' && st !== 'expired';
+        });
+        if (matching.length === 0) return null;
+        return matching.reduce((latest, cur) =>
+            (cur.created_at || '') > (latest.created_at || '') ? cur : latest
+        );
+    };
+
+    // Helper: check if student has been rescheduled OUT of this class on row.targetDate (or original holidayDate for Alternative classes)
+    // Handles forward AND backward reschedules using override timestamps: a newer incoming override into (row.classroom_id, row.targetDate) supersedes an older outgoing reschedule!
+    const getStudentOutgoingReschedule = (student: StudentChipItem, row: any) => {
+        if (!student.id || !row.targetDate) return null;
+        const incomingOv = getLatestIncomingOverrideForRow(student.id, row.classroom_id, row.targetDate);
+        const effectiveDates = getRowEffectiveDates(row);
+        for (const d of effectiveDates) {
+            const entries = (rescheduledOutByDateMap[d] || []).filter(e =>
+                e.student_id === student.id &&
+                !(e.target_classroom_id === row.classroom_id && e.override_date === row.targetDate)
+            );
+            if (entries.length === 0) continue;
+            const latestOutgoing = entries.reduce((latest, cur) =>
+                (cur.created_at || '') > (latest.created_at || '') ? cur : latest
+            );
+            if (incomingOv && incomingOv.created_at && (!latestOutgoing.created_at || incomingOv.created_at > latestOutgoing.created_at)) {
+                continue; // Student was rescheduled BACK into this slot after the older outgoing reschedule
+            }
+            return latestOutgoing;
+        }
+        return null;
+    };
+
+    // Helper: check if student is excused on this row's date (or original holidayDate for Alternative classes)
+    const isStudentExcusedOnRow = (student: StudentChipItem, row: any): boolean => {
+        if (!student.id || !row.targetDate) return false;
+        const effectiveDates = getRowEffectiveDates(row);
+        for (const d of effectiveDates) {
+            const roomKey = row.classroom_id ? `${d}_${row.classroom_id}` : null;
+            if (roomKey && excusedByDateMap[roomKey]?.includes(student.id)) return true;
+            // For incoming guest/makeup rows, only classroom-specific excuses apply (not date-level excuses from their home batch)
+            if (!student.isIncomingReschedule && excusedByDateMap[d]?.includes(student.id)) return true;
+        }
+        return false;
+    };
+
+    const getVisibleRowStudents = (row: any): StudentChipItem[] => {
+        return (row.students || []).filter((s: StudentChipItem) =>
+            !getStudentOutgoingReschedule(s, row) && !isStudentExcusedOnRow(s, row)
+        );
+    };
+
     // Helper: check if a row matches format, type, and search query
     const rowMatchesFilters = useMemo(() => {
         const query = searchQuery.trim().toLowerCase();
@@ -475,14 +579,15 @@ export default function ClassTimingsTableWidget({
             if (typeFilter === 'temporary' && row.isPermanent) return false;
 
             if (query) {
+                const visibleStudents = getVisibleRowStudents(row);
                 const matchesClass = row.name.toLowerCase().includes(query);
-                const matchesStudents = row.students.some((s: StudentChipItem) => s.name.toLowerCase().includes(query));
+                const matchesStudents = visibleStudents.some((s: StudentChipItem) => s.name.toLowerCase().includes(query));
                 const matchesDay = row.dayLabel.toLowerCase().includes(query);
                 if (!matchesClass && !matchesStudents && !matchesDay) return false;
             }
             return true;
         };
-    }, [formatFilter, typeFilter, searchQuery]);
+    }, [formatFilter, typeFilter, searchQuery, rescheduledOutByDateMap, excusedByDateMap]);
 
     // Per-day student counts and search match counts (used to highlight days that have students / matches)
     const dayHighlights = useMemo(() => {
@@ -493,7 +598,7 @@ export default function ClassTimingsTableWidget({
             let matchCount = 0;
 
             rows.forEach(row => {
-                row.students.forEach((s: StudentChipItem) => uniqueStudents.add(s.id || s.name));
+                getVisibleRowStudents(row).forEach((s: StudentChipItem) => uniqueStudents.add(s.id || s.name));
                 if (rowMatchesFilters(row)) {
                     matchCount++;
                 }
@@ -506,7 +611,7 @@ export default function ClassTimingsTableWidget({
             };
         });
         return map;
-    }, [allRowsByDay, rowMatchesFilters]);
+    }, [allRowsByDay, rowMatchesFilters, rescheduledOutByDateMap, excusedByDateMap]);
 
     // Check if a classroom is currently live
     const getRowLiveState = (classroomId: string | null | undefined) => {
@@ -581,25 +686,6 @@ export default function ClassTimingsTableWidget({
         return DAYS_OF_WEEK.filter(d => (dayHighlights[d.value]?.matchCount || 0) > 0).length;
     }, [isSearching, dayHighlights]);
 
-    // Helper: check if student has been rescheduled OUT of this class on row.targetDate
-    const getStudentOutgoingReschedule = (student: StudentChipItem, row: any) => {
-        if (!student.id || !row.targetDate || student.isIncomingReschedule) return null;
-        const entries = rescheduledOutByDateMap[row.targetDate] || [];
-        return entries.find(e =>
-            e.student_id === student.id &&
-            !(e.target_classroom_id === row.classroom_id && e.override_date === row.targetDate)
-        ) || null;
-    };
-
-    // Helper: check if student is excused on this row's date
-    const isStudentExcusedOnRow = (student: StudentChipItem, row: any): boolean => {
-        if (!student.id || !row.targetDate || student.isIncomingReschedule) return false;
-        const roomKey = row.classroom_id ? `${row.targetDate}_${row.classroom_id}` : null;
-        if (roomKey && excusedByDateMap[roomKey]?.includes(student.id)) return true;
-        if (excusedByDateMap[row.targetDate]?.includes(student.id)) return true;
-        return false;
-    };
-
     // Renders active students for this day/slot (hides excused/rescheduled-out students from original slot; highlights incoming rescheduled students by color only)
     const renderStudentsList = (students: StudentChipItem[], row: any) => {
         const visibleStudents = students.filter(s =>
@@ -646,7 +732,9 @@ export default function ClassTimingsTableWidget({
                                     name: s.name,
                                     batchName: row.name,
                                     classroomId: row.classroom_id,
-                                    targetDate: row.targetDate
+                                    targetDate: row.targetDate,
+                                    isIncomingReschedule: Boolean(s.isIncomingReschedule),
+                                    isTemporaryRow: !row.isPermanent && !row.isAlternativeShift
                                 });
                                 setShowProfilePopup(true);
                             }}
@@ -1073,6 +1161,10 @@ export default function ClassTimingsTableWidget({
                 onRescheduleClass={selectedStudentContext ? () => {
                     setShowRescheduleModal(true);
                 } : undefined}
+                onReturnToOriginalClass={selectedStudentContext?.isIncomingReschedule && selectedStudentContext.classroomId
+                    ? handleReturnToOriginalClass
+                    : undefined}
+                isReturningToOriginal={isReturningToOriginal}
             />
 
             {/* Reschedule / Arrange Makeup Popup Modal */}

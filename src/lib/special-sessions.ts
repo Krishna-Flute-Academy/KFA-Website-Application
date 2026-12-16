@@ -264,6 +264,16 @@ export async function createSpecialSession(
         if (tempAssignmentError) throw tempAssignmentError;
     }
 
+    // Invalidate stale dashboard/classrooms caches so "Today's Classes" and rosters immediately reflect the new session
+    if (typeof window !== 'undefined') {
+        try {
+            localStorage.removeItem('kfa_classrooms_cache');
+            localStorage.removeItem('kfa_admin_dashboard_cache');
+        } catch {
+            // ignore storage errors
+        }
+    }
+
     // 4. Dispatch Notifications
     try {
         const { data: admins } = await supabaseClient

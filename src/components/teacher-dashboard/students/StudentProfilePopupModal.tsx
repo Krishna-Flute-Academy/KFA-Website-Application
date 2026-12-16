@@ -17,7 +17,8 @@ import {
     Loader2,
     FileText,
     User,
-    CalendarClock
+    CalendarClock,
+    Undo2
 } from 'lucide-react';
 import { supabaseAuth } from '../../../lib/supabase-auth';
 
@@ -44,6 +45,8 @@ interface StudentProfilePopupModalProps {
     onOpenLedger?: () => void;
     onOpenPaymentHistory?: () => void;
     onRescheduleClass?: () => void;
+    onReturnToOriginalClass?: () => Promise<void> | void;
+    isReturningToOriginal?: boolean;
 }
 
 interface FullStudentDetails {
@@ -73,7 +76,9 @@ export default function StudentProfilePopupModal({
     student,
     onOpenLedger,
     onOpenPaymentHistory,
-    onRescheduleClass
+    onRescheduleClass,
+    onReturnToOriginalClass,
+    isReturningToOriginal = false
 }: StudentProfilePopupModalProps) {
     const modalRef = useRef<HTMLDivElement>(null);
     const [details, setDetails] = useState<FullStudentDetails | null>(null);
@@ -422,6 +427,17 @@ export default function StudentProfilePopupModal({
                 {/* Footer Actions */}
                 <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex flex-wrap items-center justify-between gap-2 shrink-0">
                     <div className="flex flex-wrap items-center gap-2">
+                        {onReturnToOriginalClass && (
+                            <button
+                                type="button"
+                                disabled={isReturningToOriginal}
+                                onClick={onReturnToOriginalClass}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 disabled:opacity-60 transition-colors cursor-pointer"
+                            >
+                                {isReturningToOriginal ? <Loader2 className="size-3.5 animate-spin" /> : <Undo2 className="size-3.5" />}
+                                {isReturningToOriginal ? 'Returning...' : 'Return to Original Class'}
+                            </button>
+                        )}
                         {onRescheduleClass && (
                             <button
                                 type="button"

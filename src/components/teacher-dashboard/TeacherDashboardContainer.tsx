@@ -206,8 +206,8 @@ export default function TeacherDashboardContainer() {
     // Timings roster state
     const [classroomStudents, setClassroomStudents] = useState<Record<string, string[]>>({});
     const [classroomStudentDetails, setClassroomStudentDetails] = useState<Record<string, { id: string; name: string }[]>>({});
-    const [tempClassOverrides, setTempClassOverrides] = useState<Record<string, { override_date: string, student_name: string, student_id?: string, missed_session_date?: string | null, booking_status?: string | null }[]>>({});
-    const [rescheduledOutByDateMap, setRescheduledOutByDateMap] = useState<Record<string, { student_id: string; target_classroom_id: string; override_date: string }[]>>({});
+    const [tempClassOverrides, setTempClassOverrides] = useState<Record<string, { override_date: string, student_name: string, student_id?: string, missed_session_date?: string | null, booking_status?: string | null, created_at?: string | null }[]>>({});
+    const [rescheduledOutByDateMap, setRescheduledOutByDateMap] = useState<Record<string, { student_id: string; target_classroom_id: string; override_date: string; created_at?: string | null }[]>>({});
     const [excusedByDateMap, setExcusedByDateMap] = useState<Record<string, string[]>>({});
     const [weekHolidays, setWeekHolidays] = useState<any[]>([]);
 
@@ -388,26 +388,32 @@ export default function TeacherDashboardContainer() {
             const tempsBaseQuery = supabaseAuth.from('temporary_classes').select('id, classroom_id, classrooms(name, description), title, class_date, start_time, end_time, teacher_id, purpose, lifecycle_status, credit_treatment');
             const tempsDetailReq = isAdminRole ? tempsBaseQuery : tempsBaseQuery.eq('teacher_id', userId);
 
-            // Rolling 7-day window (today..today+6) so every day-of-week tab reflects its current/upcoming date's excused students & holidays
+            // Rolling 7-day window (today..today+6) for holidays, plus buffer (-7..+14) for excused leaves/attendance so shifted alternative classes always match
             const todayObj = new Date();
             const weekStartStr = getLocalDateString(todayObj);
             const weekEndObj = new Date(todayObj);
             weekEndObj.setDate(todayObj.getDate() + 6);
             const weekEndStr = getLocalDateString(weekEndObj);
 
+            const excuseWindowStartObj = new Date(todayObj);
+            excuseWindowStartObj.setDate(todayObj.getDate() - 7);
+            const excuseWindowStartStr = getLocalDateString(excuseWindowStartObj);
+            const excuseWindowEndObj = new Date(todayObj);
+            excuseWindowEndObj.setDate(todayObj.getDate() + 14);
+            const excuseWindowEndStr = getLocalDateString(excuseWindowEndObj);
+
             const weekApprovedLeavesReq = supabaseAuth
                 .from('leave_requests')
                 .select('student_id, classroom_id, class_date')
                 .eq('status', 'approved')
-                .gte('class_date', weekStartStr)
-                .lte('class_date', weekEndStr);
+                .gte('class_date', excuseWindowStartStr)
+                .lte('class_date', excuseWindowEndStr);
 
             const weekExcusedAttReq = supabaseAuth
                 .from('attendance')
-                .select('student_id, classroom_id, date')
+                .select('student_id, classroom_id, date, on_behalf_of_date')
                 .eq('status', 'excused')
-                .gte('date', weekStartStr)
-                .lte('date', weekEndStr);
+                .or(`and(date.gte.${excuseWindowStartStr},date.lte.${excuseWindowEndStr}),and(on_behalf_of_date.gte.${excuseWindowStartStr},on_behalf_of_date.lte.${excuseWindowEndStr})`);
 
             const weekHolidaysReq = supabaseAuth
                 .from('classroom_holidays')
@@ -421,7 +427,7 @@ export default function TeacherDashboardContainer() {
                 : Promise.resolve({ data: null as any[] | null });
 
             const adminOverridesReq = isAdminRole
-                ? supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, override_date, missed_session_date, booking_status, users!student_id(name, status)')
+                ? supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, override_date, missed_session_date, reason, booking_status, created_at, users!student_id(name, status)')
                 : Promise.resolve({ data: null as any[] | null });
 
             const [
@@ -516,7 +522,7 @@ export default function TeacherDashboardContainer() {
                     const [csRes, ovRes] = allPhase2ClassIds.length > 0
                         ? await Promise.all([
                             supabaseAuth.from('classroom_students').select('classroom_id, student_id, users!student_id(name, status)').in('classroom_id', allPhase2ClassIds),
-                            supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, override_date, missed_session_date, booking_status, users!student_id(name, status)').in('target_classroom_id', allPhase2ClassIds)
+                            supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, override_date, missed_session_date, reason, booking_status, created_at, users!student_id(name, status)').in('target_classroom_id', allPhase2ClassIds)
                         ])
                         : [{ data: [] }, { data: [] }];
                     classStudsData = csRes.data || [];
@@ -545,13 +551,17 @@ export default function TeacherDashboardContainer() {
                 setClassroomStudents(classStudsMap);
                 setClassroomStudentDetails(classStudDetailsMap);
 
-                const overridesMap: Record<string, { override_date: string, student_name: string, student_id?: string, missed_session_date?: string | null, booking_status?: string | null }[]> = {};
-                const outByDateMap: Record<string, { student_id: string; target_classroom_id: string; override_date: string }[]> = {};
+                const overridesMap: Record<string, { override_date: string, student_name: string, student_id?: string, missed_session_date?: string | null, booking_status?: string | null, created_at?: string | null }[]> = {};
+                const outByDateMap: Record<string, { student_id: string; target_classroom_id: string; override_date: string; created_at?: string | null }[]> = {};
                 if (overridesData) {
                     overridesData.forEach((row: any) => {
                         if (!isStudentOperationallyActive(row.users?.status)) return;
                         const status = (row.booking_status || '').toLowerCase();
                         if (status === 'cancelled' || status === 'expired') return;
+
+                        const resolvedMissedDate = row.missed_session_date
+                            ? String(row.missed_session_date).split('T')[0]
+                            : (typeof row.reason === 'string' ? (row.reason.match(/\[MissedDate:(\d{4}-\d{2}-\d{2})\]/)?.[1] || null) : null);
 
                         const studentName = row.users?.name;
                         const targetId = row.target_classroom_id;
@@ -563,20 +573,21 @@ export default function TeacherDashboardContainer() {
                                 override_date: row.override_date,
                                 student_name: studentName,
                                 student_id: row.student_id,
-                                missed_session_date: row.missed_session_date || null,
-                                booking_status: row.booking_status || null
+                                missed_session_date: resolvedMissedDate,
+                                booking_status: row.booking_status || null,
+                                created_at: row.created_at || null
                             });
                         }
 
-                        if (row.missed_session_date && row.student_id) {
-                            const missedDateClean = String(row.missed_session_date).split('T')[0];
-                            if (!outByDateMap[missedDateClean]) {
-                                outByDateMap[missedDateClean] = [];
+                        if (resolvedMissedDate && row.student_id) {
+                            if (!outByDateMap[resolvedMissedDate]) {
+                                outByDateMap[resolvedMissedDate] = [];
                             }
-                            outByDateMap[missedDateClean].push({
+                            outByDateMap[resolvedMissedDate].push({
                                 student_id: row.student_id,
                                 target_classroom_id: targetId,
-                                override_date: row.override_date
+                                override_date: row.override_date,
+                                created_at: row.created_at || null
                             });
                         }
                     });
@@ -597,7 +608,12 @@ export default function TeacherDashboardContainer() {
                     }
                 };
                 (weekLeavesData || []).forEach((lv: any) => addExcused(lv.class_date, lv.classroom_id, lv.student_id));
-                (weekExcusedAttData || []).forEach((att: any) => addExcused(att.date, att.classroom_id, att.student_id));
+                (weekExcusedAttData || []).forEach((att: any) => {
+                    addExcused(att.date, att.classroom_id, att.student_id);
+                    if (att.on_behalf_of_date) {
+                        addExcused(att.on_behalf_of_date, att.classroom_id, att.student_id);
+                    }
+                });
 
                 const excusedPlain: Record<string, string[]> = {};
                 Object.keys(excusedMap).forEach(k => {

@@ -191,7 +191,9 @@ function AttendancePageContent() {
     // Key: `${studentId}_${classroomId}` → status
     const [dateAttendanceMap, setDateAttendanceMap] = useState<Record<string, 'present' | 'absent' | 'late' | 'excused'>>({});
     // Key: student_id → active outgoing reschedule away from selectedDate
-    const [rescheduledOutMap, setRescheduledOutMap] = useState<Record<string, { target_classroom_id: string; override_date: string }>>({});
+    const [rescheduledOutMap, setRescheduledOutMap] = useState<Record<string, { target_classroom_id: string; override_date: string; created_at?: string | null }>>({});
+    // Key: `${student_id}_${target_classroom_id}` → latest created_at of active incoming override on selectedDate (supersedes older outgoing reschedules)
+    const [incomingOverrideMap, setIncomingOverrideMap] = useState<Record<string, string>>({});
 
     // Attendance Pending (Missed Classes Report) State
     const [pendingSessions, setPendingSessions] = useState<PendingClassSession[]>([]);
@@ -789,58 +791,152 @@ function AttendancePageContent() {
                 const permanentBatchIds = activeBatchesOnSelectedDate.filter(b => b.type === 'permanent').map(b => b.id);
                 const allBatchIds = activeBatchesOnSelectedDate.map(b => b.id);
 
+                // Collect linked holiday dates for shifted Alternative classes (e.g. Thu 17 Dec on behalf of Fri 18 Dec)
+                const batchLinkedHolidayMap = new Map<string, string>();
+                const linkedHolidayDatesSet = new Set<string>();
+                activeBatchesOnSelectedDate.forEach(batch => {
+                    const hd = batch.alternativeHoliday?.holiday_date || batch.linkedHolidayDate || null;
+                    if (hd) {
+                        const cleanHd = String(hd).split('T')[0];
+                        batchLinkedHolidayMap.set(batch.id, cleanHd);
+                        if (cleanHd !== selectedDate) linkedHolidayDatesSet.add(cleanHd);
+                    }
+                });
+                const effectiveDates = Array.from(new Set([selectedDate, ...Array.from(linkedHolidayDatesSet)]));
+
                 const permStudentsPromise = permanentBatchIds.length > 0
                     ? supabaseAuth.from('classroom_students').select('classroom_id, student_id, joined_at, users!student_id(status, join_date, created_at)').in('classroom_id', permanentBatchIds)
                     : Promise.resolve({ data: [] });
 
                 const overridesPromise = allBatchIds.length > 0
-                    ? supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, booking_status, users!student_id(status)').in('target_classroom_id', allBatchIds).eq('override_date', selectedDate)
+                    ? supabaseAuth.from('session_student_overrides').select('target_classroom_id, student_id, booking_status, created_at, users!student_id(status)').in('target_classroom_id', allBatchIds).eq('override_date', selectedDate)
                     : Promise.resolve({ data: [] });
 
                 const attendancePromise = allBatchIds.length > 0
-                    ? supabaseAuth.from('attendance').select('id, student_id, classroom_id, status, on_behalf_of_date').in('classroom_id', allBatchIds).eq('date', selectedDate)
+                    ? supabaseAuth.from('attendance').select('id, student_id, classroom_id, date, status, on_behalf_of_date').in('classroom_id', allBatchIds).in('date', effectiveDates)
                     : Promise.resolve({ data: [] });
+
+                const approvedLeavesPromise = supabaseAuth
+                    .from('leave_requests')
+                    .select('student_id, classroom_id, class_date')
+                    .eq('status', 'approved')
+                    .in('class_date', effectiveDates);
 
                 const coveredPromise = supabaseAuth
                     .from('attendance')
                     .select('id, student_id, classroom_id, date, status, on_behalf_of_date')
-                    .eq('on_behalf_of_date', selectedDate)
+                    .in('on_behalf_of_date', effectiveDates)
                     .neq('date', selectedDate)
                     .in('status', ['present', 'late', 'absent', 'excused']);
 
+                const rescheduledOutOrFilters = effectiveDates
+                    .flatMap(d => [`missed_session_date.eq.${d}`, `reason.ilike.%[MissedDate:${d}]%`])
+                    .join(',');
                 const rescheduledOutPromise = supabaseAuth
                     .from('session_student_overrides')
-                    .select('student_id, target_classroom_id, override_date, booking_status')
-                    .eq('missed_session_date', selectedDate);
+                    .select('student_id, target_classroom_id, override_date, missed_session_date, reason, booking_status, created_at')
+                    .or(rescheduledOutOrFilters);
 
                 const [
                     { data: permRows },
                     { data: overrideRows },
-                    { data: attRows },
+                    { data: rawAttRows },
+                    { data: approvedLeaveRows },
                     { data: coveredRows },
                     { data: rescheduledOutRows }
                 ] = await Promise.all([
                     permStudentsPromise,
                     overridesPromise,
                     attendancePromise,
+                    approvedLeavesPromise,
                     coveredPromise,
                     rescheduledOutPromise
                 ]);
 
-                const nextRescheduledOutMap: Record<string, { target_classroom_id: string; override_date: string }> = {};
+                // Keep physical attendance rows on selectedDate, plus carry over 'excused' rows from a batch's linked holiday_date if not yet marked on selectedDate
+                const directSelectedDateAttKeys = new Set<string>();
+                const attRows: any[] = [];
+                (rawAttRows || []).forEach((r: any) => {
+                    const rDate = r.date ? String(r.date).split('T')[0] : '';
+                    if (rDate === selectedDate) {
+                        directSelectedDateAttKeys.add(`${r.student_id}_${r.classroom_id}`);
+                        attRows.push(r);
+                    }
+                });
+                (rawAttRows || []).forEach((r: any) => {
+                    const rDate = r.date ? String(r.date).split('T')[0] : '';
+                    const linkedHd = batchLinkedHolidayMap.get(r.classroom_id);
+                    if (
+                        linkedHd &&
+                        rDate === linkedHd &&
+                        r.status === 'excused' &&
+                        !directSelectedDateAttKeys.has(`${r.student_id}_${r.classroom_id}`)
+                    ) {
+                        directSelectedDateAttKeys.add(`${r.student_id}_${r.classroom_id}`);
+                        attRows.push(r);
+                    }
+                });
+
+                // Carry over approved leave_requests for selectedDate or linked holiday_date as 'excused' when no physical attendance row exists
+                const approvedLeaveByBatchStudent = new Set<string>();
+                (approvedLeaveRows || []).forEach((lv: any) => {
+                    const lvDate = lv.class_date ? String(lv.class_date).split('T')[0] : '';
+                    if (!lv.student_id || !lvDate) return;
+                    activeBatchesOnSelectedDate.forEach(batch => {
+                        const linkedHd = batchLinkedHolidayMap.get(batch.id);
+                        const dateMatches = lvDate === selectedDate || (linkedHd && lvDate === linkedHd);
+                        const roomMatches = !lv.classroom_id || lv.classroom_id === batch.id;
+                        if (dateMatches && roomMatches) {
+                            approvedLeaveByBatchStudent.add(`${lv.student_id}_${batch.id}`);
+                        }
+                    });
+                });
+
+                // Build map of active incoming overrides on selectedDate (keyed by `${student_id}_${target_classroom_id}` -> latest created_at)
+                const nextIncomingOverrideMap: Record<string, string> = {};
+                (overrideRows || []).forEach((r: any) => {
+                    const bStatus = (r.booking_status || '').toLowerCase();
+                    if (bStatus === 'cancelled' || bStatus === 'expired') return;
+                    if (r.student_id && r.target_classroom_id) {
+                        const key = `${r.student_id}_${r.target_classroom_id}`;
+                        const ts = r.created_at || '';
+                        if (!nextIncomingOverrideMap[key] || ts > nextIncomingOverrideMap[key]) {
+                            nextIncomingOverrideMap[key] = ts;
+                        }
+                    }
+                });
+                setIncomingOverrideMap(nextIncomingOverrideMap);
+
+                const nextRescheduledOutMap: Record<string, { target_classroom_id: string; override_date: string; created_at?: string | null }> = {};
                 (rescheduledOutRows || []).forEach((r: any) => {
                     const st = (r.booking_status || '').toLowerCase();
                     if (st === 'cancelled' || st === 'expired') return;
                     if (r.student_id && r.target_classroom_id) {
-                        nextRescheduledOutMap[r.student_id] = {
-                            target_classroom_id: r.target_classroom_id,
-                            override_date: r.override_date
-                        };
+                        const existing = nextRescheduledOutMap[r.student_id];
+                        const ts = r.created_at || '';
+                        if (!existing || ts > (existing.created_at || '')) {
+                            nextRescheduledOutMap[r.student_id] = {
+                                target_classroom_id: r.target_classroom_id,
+                                override_date: r.override_date,
+                                created_at: r.created_at || null
+                            };
+                        }
                     }
                 });
                 setRescheduledOutMap(nextRescheduledOutMap);
 
                 const coveredMap = buildCoveredAttendanceMap(coveredRows || [], selectedDate);
+                linkedHolidayDatesSet.forEach(hd => {
+                    const linkedCovered = buildCoveredAttendanceMap(
+                        (coveredRows || []).filter((r: any) => String(r.date || '').split('T')[0] !== selectedDate),
+                        hd
+                    );
+                    Object.entries(linkedCovered).forEach(([sid, rec]) => {
+                        if (!coveredMap[sid]) {
+                            coveredMap[sid] = rec;
+                        }
+                    });
+                });
                 setCoveredAttendanceMap(prev => {
                     const prevKeys = Object.keys(prev);
                     const nextKeys = Object.keys(coveredMap);
@@ -908,7 +1004,7 @@ function AttendancePageContent() {
                     else if (r.status === 'excused') stats.excused++;
                 });
 
-                // Include covered students who are not physically marked for this date
+                // Include covered students and approved-leave excused students who are not physically marked for this date
                 (permRows || []).forEach((r: any) => {
                     const hasAtt = physicalStudentsWithAttendance.has(`${r.student_id}_${r.classroom_id}`) || !!coveredMap[r.student_id];
                     if (isStudentOperationallyActive(r.users?.status) && isStudentEnrolledOnDate(r, selectedDate, hasAtt) && !physicalStudentsWithAttendance.has(`${r.student_id}_${r.classroom_id}`)) {
@@ -922,6 +1018,22 @@ function AttendancePageContent() {
                             else if (cov.status === 'late') stats.late++;
                             else if (cov.status === 'absent') stats.absent++;
                             else if (cov.status === 'excused') stats.excused++;
+                            physicalStudentsWithAttendance.add(`${r.student_id}_${r.classroom_id}`);
+                        } else if (approvedLeaveByBatchStudent.has(`${r.student_id}_${r.classroom_id}`)) {
+                            if (!attendanceStatsMap.has(r.classroom_id)) {
+                                attendanceStatsMap.set(r.classroom_id, { present: 0, absent: 0, late: 0, excused: 0 });
+                            }
+                            attendanceStatsMap.get(r.classroom_id)!.excused++;
+                            physicalStudentsWithAttendance.add(`${r.student_id}_${r.classroom_id}`);
+                        } else if (
+                            nextRescheduledOutMap[r.student_id] &&
+                            !(nextRescheduledOutMap[r.student_id].target_classroom_id === r.classroom_id && nextRescheduledOutMap[r.student_id].override_date === selectedDate) &&
+                            !(nextIncomingOverrideMap[`${r.student_id}_${r.classroom_id}`] && (!nextRescheduledOutMap[r.student_id].created_at || nextIncomingOverrideMap[`${r.student_id}_${r.classroom_id}`] > nextRescheduledOutMap[r.student_id].created_at!))
+                        ) {
+                            if (!attendanceStatsMap.has(r.classroom_id)) {
+                                attendanceStatsMap.set(r.classroom_id, { present: 0, absent: 0, late: 0, excused: 0 });
+                            }
+                            attendanceStatsMap.get(r.classroom_id)!.excused++;
                             physicalStudentsWithAttendance.add(`${r.student_id}_${r.classroom_id}`);
                         }
                     }
@@ -1111,31 +1223,72 @@ function AttendancePageContent() {
                 setBatchStudentsMap(prev => ({ ...prev, [batchId]: batchRoster }));
 
             // 2. Always fetch fresh attendance data (never cached — must stay in sync with Classroom view)
-            const { data: attendanceData } = await supabaseAuth
-                .from('attendance')
-                .select('*')
-                .eq('classroom_id', batchId)
-                .eq('date', selectedDate);
+            const batchObj = activeBatchesOnSelectedDate.find(b => b.id === batchId);
+            const linkedHolidayDate = batchObj?.alternativeHoliday?.holiday_date || batchObj?.linkedHolidayDate || null;
+            const cleanLinkedHolidayDate = linkedHolidayDate ? String(linkedHolidayDate).split('T')[0] : null;
+            const batchEffectiveDates = cleanLinkedHolidayDate && cleanLinkedHolidayDate !== selectedDate
+                ? [selectedDate, cleanLinkedHolidayDate]
+                : [selectedDate];
+
+            const [{ data: attendanceData }, { data: batchApprovedLeaves }] = await Promise.all([
+                supabaseAuth
+                    .from('attendance')
+                    .select('*')
+                    .eq('classroom_id', batchId)
+                    .in('date', batchEffectiveDates),
+                supabaseAuth
+                    .from('leave_requests')
+                    .select('student_id, classroom_id, class_date')
+                    .eq('status', 'approved')
+                    .in('class_date', batchEffectiveDates)
+            ]);
             
             const attendanceMap: Record<string, 'present' | 'absent' | 'late' | 'excused'> = {};
             let existingOnBehalfOf: string | null = null;
+            // First apply physical attendance rows for selectedDate
             (attendanceData || []).forEach((row: any) => {
-                attendanceMap[row.student_id] = row.status;
-                if (row.on_behalf_of_date && !existingOnBehalfOf) {
-                    existingOnBehalfOf = row.on_behalf_of_date;
+                const rDate = row.date ? String(row.date).split('T')[0] : '';
+                if (rDate === selectedDate) {
+                    attendanceMap[row.student_id] = row.status;
+                    if (row.on_behalf_of_date && !existingOnBehalfOf) {
+                        existingOnBehalfOf = row.on_behalf_of_date;
+                    }
+                }
+            });
+            // Next carry over 'excused' rows from linked holiday_date for shifted Alternative classes
+            if (cleanLinkedHolidayDate) {
+                (attendanceData || []).forEach((row: any) => {
+                    const rDate = row.date ? String(row.date).split('T')[0] : '';
+                    if (rDate === cleanLinkedHolidayDate && row.status === 'excused' && !attendanceMap[row.student_id]) {
+                        attendanceMap[row.student_id] = 'excused';
+                    }
+                });
+            }
+            // Apply approved leave_requests for selectedDate or linked holiday_date as 'excused' if not yet marked
+            const rosterIds = new Set(batchRoster.map(st => st.id));
+            (batchApprovedLeaves || []).forEach((lv: any) => {
+                if (!lv.student_id || !rosterIds.has(lv.student_id) || attendanceMap[lv.student_id]) return;
+                if (!lv.classroom_id || lv.classroom_id === batchId) {
+                    attendanceMap[lv.student_id] = 'excused';
                 }
             });
 
-            // Populate covered students if covered by an alternative date on behalf of selectedDate
+            // Populate covered students (and rescheduled-out students as excused, unless superseded by a newer incoming override)
             batchRoster.forEach(st => {
                 const cov = coveredAttendanceMap[st.id];
                 if (cov) {
                     attendanceMap[st.id] = cov.status as any;
+                } else if (!st.isMakeup && !attendanceMap[st.id]) {
+                    const outRes = rescheduledOutMap[st.id];
+                    const incomingAt = incomingOverrideMap[`${st.id}_${batchId}`];
+                    const supersededByIncoming = Boolean(incomingAt && (!outRes?.created_at || incomingAt > outRes.created_at));
+                    if (outRes && !supersededByIncoming && !(outRes.target_classroom_id === batchId && outRes.override_date === selectedDate)) {
+                        attendanceMap[st.id] = 'excused';
+                    }
                 }
             });
 
             setBatchAttendanceMap(prev => ({ ...prev, [batchId]: attendanceMap }));
-            const batchObj = activeBatchesOnSelectedDate.find(b => b.id === batchId);
             const defaultOnBehalf = existingOnBehalfOf || batchObj?.alternativeHoliday?.holiday_date || batchObj?.linkedHolidayDate || null;
             setBatchOnBehalfOfMap(prev => ({ ...prev, [batchId]: defaultOnBehalf }));
 
@@ -4276,13 +4429,17 @@ function AttendancePageContent() {
                                                                     const coveredInfo = coveredAttendanceMap[student.id];
                                                                     const isCoveredLocked = !!coveredInfo;
                                                                     const outReschedule = !student.isMakeup ? rescheduledOutMap[student.id] : null;
+                                                                    const incomingAt = incomingOverrideMap[`${student.id}_${batch.id}`];
+                                                                    const supersededByIncoming = Boolean(incomingAt && (!outReschedule?.created_at || incomingAt > outReschedule.created_at));
                                                                     const isRescheduledOutLocked = Boolean(
-                                                                        outReschedule && !(outReschedule.target_classroom_id === batch.id && outReschedule.override_date === selectedDate)
+                                                                        outReschedule && !supersededByIncoming && !(outReschedule.target_classroom_id === batch.id && outReschedule.override_date === selectedDate)
                                                                     );
                                                                     const outTargetRoomName = outReschedule
-                                                                        ? (classrooms.find(c => c.id === outReschedule.target_classroom_id)?.name || 'another slot')
+                                                                        ? (classrooms.find(c => c.id === outReschedule.target_classroom_id)?.name
+                                                                            || temporaryClasses.find(tc => tc.classroom_id === outReschedule.target_classroom_id || tc.id === outReschedule.target_classroom_id)?.title
+                                                                            || 'another slot')
                                                                         : '';
-                                                                    const currentStatus = isCoveredLocked ? (coveredInfo.status as any) : status;
+                                                                    const currentStatus = isCoveredLocked ? (coveredInfo.status as any) : (status || (isRescheduledOutLocked ? 'excused' : undefined));
                                                                     return (
                                                                         <div 
                                                                             key={student.id} 
@@ -4333,7 +4490,7 @@ function AttendancePageContent() {
                                                                                 </div>
                                                                             </div>
 
-                                                                            <div className={`flex items-center gap-1 sm:gap-1.5 shrink-0 ${isRescheduledOutLocked ? 'blur-[1.5px] opacity-40 pointer-events-none select-none' : ''}`}>
+                                                                            <div className={`flex items-center gap-1 sm:gap-1.5 shrink-0 ${isRescheduledOutLocked ? 'opacity-80 pointer-events-none select-none' : ''}`}>
                                                                                 {/* Accessible View Attendance Button */}
                                                                                 <button
                                                                                     type="button"
@@ -4524,13 +4681,17 @@ function AttendancePageContent() {
                                                                     const coveredInfo = coveredAttendanceMap[entry.student.id];
                                                                     const isCoveredLocked = !!coveredInfo;
                                                                     const outReschedule = !entry.isMakeup ? rescheduledOutMap[entry.student.id] : null;
+                                                                    const incomingAt = incomingOverrideMap[`${entry.student.id}_${entry.classroom_id}`];
+                                                                    const supersededByIncoming = Boolean(incomingAt && (!outReschedule?.created_at || incomingAt > outReschedule.created_at));
                                                                     const isRescheduledOutLocked = Boolean(
-                                                                        outReschedule && !(outReschedule.target_classroom_id === entry.classroom_id && outReschedule.override_date === selectedDate)
+                                                                        outReschedule && !supersededByIncoming && !(outReschedule.target_classroom_id === entry.classroom_id && outReschedule.override_date === selectedDate)
                                                                     );
                                                                     const outTargetRoomName = outReschedule
-                                                                        ? (classrooms.find(c => c.id === outReschedule.target_classroom_id)?.name || 'another slot')
+                                                                        ? (classrooms.find(c => c.id === outReschedule.target_classroom_id)?.name
+                                                                            || temporaryClasses.find(tc => tc.classroom_id === outReschedule.target_classroom_id || tc.id === outReschedule.target_classroom_id)?.title
+                                                                            || 'another slot')
                                                                         : '';
-                                                                    const currentStatus = isCoveredLocked ? (coveredInfo.status as any) : status;
+                                                                    const currentStatus = isCoveredLocked ? (coveredInfo.status as any) : (status || (isRescheduledOutLocked ? 'excused' : undefined));
                                                                     return (
                                                                         <div
                                                                             key={attKey}
@@ -4575,7 +4736,7 @@ function AttendancePageContent() {
                                                                             </div>
 
                                                                             {/* Accessible View Attendance Button & Attendance buttons */}
-                                                                            <div className={`flex items-center gap-1 sm:gap-1.5 shrink-0 ${isRescheduledOutLocked ? 'blur-[1.5px] opacity-40 pointer-events-none select-none' : ''}`}>
+                                                                            <div className={`flex items-center gap-1 sm:gap-1.5 shrink-0 ${isRescheduledOutLocked ? 'opacity-80 pointer-events-none select-none' : ''}`}>
                                                                                 <button
                                                                                     type="button"
                                                                                     onClick={(e) => {
