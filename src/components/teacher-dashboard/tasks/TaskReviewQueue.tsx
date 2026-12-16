@@ -16,6 +16,7 @@ interface TaskReviewQueueProps {
     classrooms: Classroom[];
     onReview: (sub: TaskSubmission) => void;
     searchQuery: string;
+    onClearSearch?: () => void;
     activeSubTab?: ReviewSubTab;
     onSubTabChange?: (tab: ReviewSubTab) => void;
 }
@@ -25,6 +26,7 @@ export default function TaskReviewQueue({
     classrooms,
     onReview,
     searchQuery,
+    onClearSearch,
     activeSubTab,
     onSubTabChange
 }: TaskReviewQueueProps) {
@@ -93,7 +95,9 @@ export default function TaskReviewQueue({
             list = list.filter(s => 
                 s.student_name.toLowerCase().includes(query) ||
                 s.task_title.toLowerCase().includes(query) ||
+                (s.task_description && s.task_description.toLowerCase().includes(query)) ||
                 (s.classroom_name && s.classroom_name.toLowerCase().includes(query)) ||
+                (s.inventory_ref_title && s.inventory_ref_title.toLowerCase().includes(query)) ||
                 (s.feedback_text && s.feedback_text.toLowerCase().includes(query))
             );
         }
@@ -122,76 +126,123 @@ export default function TaskReviewQueue({
 
     return (
         <div className="space-y-4">
-            {/* 3 Clear Review Filter Tabs */}
-            <div className="flex items-center gap-2 p-1.5 bg-slate-100 dark:bg-slate-800/70 rounded-2xl overflow-x-auto scrollbar-none">
-                <button
-                    type="button"
-                    onClick={() => {
-                        setSubTab('awaiting');
-                        setSelectedClassroomId('all');
-                    }}
-                    className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all flex items-center gap-2 shrink-0 ${
-                        subTab === 'awaiting'
-                            ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/40'
-                    }`}
-                >
-                    <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
-                    <span>Awaiting Review</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                        subTab === 'awaiting' 
-                            ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300' 
-                            : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                    }`}>
-                        {awaitingSubmissions.length}
-                    </span>
-                </button>
+            {/* Compact Unified Review Toolbar: Sub-tabs + View Mode + Classroom Filter */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xs">
+                {/* 3 Review Status Filter Tabs */}
+                <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl overflow-x-auto scrollbar-none">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSubTab('awaiting');
+                            setSelectedClassroomId('all');
+                        }}
+                        className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                            subTab === 'awaiting'
+                                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                    >
+                        <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+                        <span>Awaiting Review</span>
+                        <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                            subTab === 'awaiting' 
+                                ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300' 
+                                : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}>
+                            {awaitingSubmissions.length}
+                        </span>
+                    </button>
 
-                <button
-                    type="button"
-                    onClick={() => {
-                        setSubTab('revision');
-                        setSelectedClassroomId('all');
-                    }}
-                    className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all flex items-center gap-2 shrink-0 ${
-                        subTab === 'revision'
-                            ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/40'
-                    }`}
-                >
-                    <RotateCcw className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                    <span>Revision Requested</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                        subTab === 'revision' 
-                            ? 'bg-blue-100 text-blue-900 dark:bg-blue-950/60 dark:text-blue-300' 
-                            : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                    }`}>
-                        {revisionSubmissions.length}
-                    </span>
-                </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSubTab('revision');
+                            setSelectedClassroomId('all');
+                        }}
+                        className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                            subTab === 'revision'
+                                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                    >
+                        <RotateCcw className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                        <span>Revision</span>
+                        <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                            subTab === 'revision' 
+                                ? 'bg-blue-100 text-blue-900 dark:bg-blue-950/60 dark:text-blue-300' 
+                                : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}>
+                            {revisionSubmissions.length}
+                        </span>
+                    </button>
 
-                <button
-                    type="button"
-                    onClick={() => {
-                        setSubTab('approved');
-                        setSelectedClassroomId('all');
-                    }}
-                    className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all flex items-center gap-2 shrink-0 ${
-                        subTab === 'approved'
-                            ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/40'
-                    }`}
-                >
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    <span>Approved</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                        subTab === 'approved' 
-                            ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300' 
-                            : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                    }`}>
-                        {approvedSubmissions.length}
-                    </span>
-                </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSubTab('approved');
+                            setSelectedClassroomId('all');
+                        }}
+                        className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                            subTab === 'approved'
+                                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                    >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        <span>Approved</span>
+                        <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                            subTab === 'approved' 
+                                ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300' 
+                                : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}>
+                            {approvedSubmissions.length}
+                        </span>
+                    </button>
+                </div>
+
+                {/* Right Controls: View Toggle + Classroom Dropdown */}
+                <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
+                    <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => setViewMode('student')}
+                            className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                                viewMode === 'student'
+                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                        >
+                            <List className="w-3.5 h-3.5" />
+                            <span>List</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setViewMode('class')}
+                            className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                                viewMode === 'class'
+                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                        >
+                            <LayoutGrid className="w-3.5 h-3.5" />
+                            <span>By Class</span>
+                        </button>
+                    </div>
+
+                    <select
+                        value={selectedClassroomId}
+                        onChange={(e) => setSelectedClassroomId(e.target.value)}
+                        aria-label="Filter by classroom"
+                        className="min-h-[38px] px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#ecb613]"
+                    >
+                        <option value="all">All Classrooms ({activeSubmissionsList.length})</option>
+                        {activeSubmissionClassrooms.map(c => (
+                            <option key={c.id} value={c.id}>
+                                {c.name} ({c.count})
+                            </option>
+                        ))}
+                    </select>
+                </div>
             </div>
 
             {/* Explanatory Banner for Revision Requested */}
@@ -206,54 +257,6 @@ export default function TaskReviewQueue({
                     </div>
                 </div>
             )}
-
-            {/* View Controls & Filter Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3 shadow-xs">
-                {/* View Mode Toggle: Student View vs. Class View */}
-                <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
-                    <button
-                        type="button"
-                        onClick={() => setViewMode('student')}
-                        className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                            viewMode === 'student'
-                                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                    >
-                        <List className="w-4 h-4" />
-                        <span>Student View</span>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setViewMode('class')}
-                        className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                            viewMode === 'class'
-                                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                    >
-                        <LayoutGrid className="w-4 h-4" />
-                        <span>Class View</span>
-                    </button>
-                </div>
-
-                {/* Classroom Filter Dropdown */}
-                <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-400 hidden sm:inline">Classroom:</span>
-                    <select
-                        value={selectedClassroomId}
-                        onChange={(e) => setSelectedClassroomId(e.target.value)}
-                        className="min-h-[40px] px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#ecb613]"
-                    >
-                        <option value="all">All Classrooms ({activeSubmissionsList.length})</option>
-                        {activeSubmissionClassrooms.map(c => (
-                            <option key={c.id} value={c.id}>
-                                {c.name} ({c.count})
-                            </option>
-                        ))}
-                    </select>
-                </div>
-            </div>
 
             {/* Submissions List / Groups */}
             {filteredSubmissions.length > 0 ? (
@@ -311,25 +314,50 @@ export default function TaskReviewQueue({
                     </div>
                 )
             ) : (
-                /* Empty States per sub-tab */
-                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-12 text-center shadow-xs flex flex-col items-center justify-center">
-                    <div className={`w-16 h-16 rounded-3xl flex items-center justify-center mb-4 border ${
-                        subTab === 'revision' ? 'bg-blue-500/10 text-blue-500 border-blue-500/20' :
-                        subTab === 'approved' ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' :
-                        'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
-                    }`}>
-                        {subTab === 'revision' ? <RotateCcw className="w-8 h-8" /> : <CheckCircle2 className="w-8 h-8" />}
-                    </div>
-                    <h3 className="text-lg font-black text-slate-900 dark:text-white">
-                        {subTab === 'awaiting' ? 'Inbox Zero! All Submissions Reviewed' :
-                         subTab === 'revision' ? 'No Submissions Waiting for Revision' :
-                         'No Approved Submissions Yet'}
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mt-1.5">
-                        {subTab === 'awaiting' ? 'There are no student submissions waiting for your feedback right now. New submissions will appear here automatically.' :
-                         subTab === 'revision' ? 'When you request revision or resubmission for any task, it will appear here so you can re-inspect or approve it.' :
-                         'Submissions that you approve will be listed here for record and scoring.'}
-                    </p>
+                /* Empty States per sub-tab or active search */
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-10 sm:p-12 text-center shadow-xs flex flex-col items-center justify-center">
+                    {searchQuery.trim() !== '' ? (
+                        <>
+                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center mb-3 bg-slate-100 dark:bg-slate-800 text-slate-400">
+                                <Search className="w-7 h-7" />
+                            </div>
+                            <h3 className="text-base font-black text-slate-900 dark:text-white">
+                                No matching submissions for &ldquo;{searchQuery.trim()}&rdquo;
+                            </h3>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mt-1">
+                                Try switching to another tab above or clearing your search filter.
+                            </p>
+                            {onClearSearch && (
+                                <button
+                                    type="button"
+                                    onClick={onClearSearch}
+                                    className="mt-4 px-4 py-2 rounded-xl bg-[#ecb613] hover:bg-[#ecb613]/90 text-slate-900 text-xs font-black transition-all cursor-pointer"
+                                >
+                                    Clear Search
+                                </button>
+                            )}
+                        </>
+                    ) : (
+                        <>
+                            <div className={`w-16 h-16 rounded-3xl flex items-center justify-center mb-4 border ${
+                                subTab === 'revision' ? 'bg-blue-500/10 text-blue-500 border-blue-500/20' :
+                                subTab === 'approved' ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' :
+                                'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+                            }`}>
+                                {subTab === 'revision' ? <RotateCcw className="w-8 h-8" /> : <CheckCircle2 className="w-8 h-8" />}
+                            </div>
+                            <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                                {subTab === 'awaiting' ? 'Inbox Zero! All Submissions Reviewed' :
+                                 subTab === 'revision' ? 'No Submissions Waiting for Revision' :
+                                 'No Approved Submissions Yet'}
+                            </h3>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mt-1.5">
+                                {subTab === 'awaiting' ? 'There are no student submissions waiting for your feedback right now. New submissions will appear here automatically.' :
+                                 subTab === 'revision' ? 'When you request revision or resubmission for any task, it will appear here so you can re-inspect or approve it.' :
+                                 'Submissions that you approve will be listed here for record and scoring.'}
+                            </p>
+                        </>
+                    )}
                 </div>
             )}
         </div>

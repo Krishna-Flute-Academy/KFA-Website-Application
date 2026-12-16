@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseAuth } from '../../../src/lib/supabase-auth';
 import { sortClassroomsChronologically } from '../../../src/lib/classroom-sort';
 import { 
     Loader2, Plus, Inbox, ClipboardList, Library, CheckCircle2, 
-    Search, Filter, Sparkles, BookOpen, Users 
+    Search, Users, X
 } from 'lucide-react';
 import TeacherSidebar from '../../../src/components/TeacherSidebar';
 import TeacherHeader from '../../../src/components/TeacherHeader';
@@ -40,6 +40,30 @@ export default function TaskReviewPage() {
     const [reviewSubTab, setReviewSubTab] = useState<'awaiting' | 'revision' | 'approved'>('awaiting');
     const [searchQuery, setSearchQuery] = useState('');
     const [isSaving, setIsSaving] = useState(false);
+    const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+    // Keyboard shortcut: press '/' or Cmd/Ctrl+K to focus unified task search
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            const target = e.target as HTMLElement | null;
+            const isTypingField = target && (
+                target.tagName === 'INPUT' ||
+                target.tagName === 'TEXTAREA' ||
+                target.tagName === 'SELECT' ||
+                target.isContentEditable
+            );
+
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                searchInputRef.current?.focus();
+            } else if (e.key === '/' && !isTypingField) {
+                e.preventDefault();
+                searchInputRef.current?.focus();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, []);
 
     const handleNavigateToRevisionQueue = (taskTitle?: string) => {
         setActiveTab('review');
@@ -1196,6 +1220,55 @@ export default function TaskReviewPage() {
         router.push('/');
     };
 
+    const normalizedSearch = searchQuery.trim().toLowerCase();
+    const isSearching = normalizedSearch.length > 0;
+
+    // Cross-tab live match counts when searching so teachers immediately see where matches exist
+    const searchMatchCounts = useMemo(() => {
+        if (!normalizedSearch) return null;
+
+        const matchesSubmission = (s: TaskSubmission) =>
+            s.student_name.toLowerCase().includes(normalizedSearch) ||
+            s.task_title.toLowerCase().includes(normalizedSearch) ||
+            (s.task_description && s.task_description.toLowerCase().includes(normalizedSearch)) ||
+            (s.classroom_name && s.classroom_name.toLowerCase().includes(normalizedSearch)) ||
+            (s.inventory_ref_title && s.inventory_ref_title.toLowerCase().includes(normalizedSearch)) ||
+            (s.feedback_text && s.feedback_text.toLowerCase().includes(normalizedSearch));
+
+        const validSubs = submissions.filter(s => s.student_id !== 'draft' && s.student_id !== 'no-students');
+
+        const reviewMatches = validSubs.filter(
+            s => (s.status === 'submitted' || s.status === 'reviewed') && matchesSubmission(s)
+        ).length;
+
+        const assignmentMatches = assignmentBatches.filter(b =>
+            b.taskTitle.toLowerCase().includes(normalizedSearch) ||
+            (b.taskDescription && b.taskDescription.toLowerCase().includes(normalizedSearch)) ||
+            (b.classroomName && b.classroomName.toLowerCase().includes(normalizedSearch)) ||
+            (b.inventoryRefTitle && b.inventoryRefTitle.toLowerCase().includes(normalizedSearch)) ||
+            (b.submissions && b.submissions.some(s => s.student_name && s.student_name.toLowerCase().includes(normalizedSearch)))
+        ).length;
+
+        const templateMatches = templateGroups.filter(t =>
+            t.taskTitle.toLowerCase().includes(normalizedSearch) ||
+            (t.taskDescription && t.taskDescription.toLowerCase().includes(normalizedSearch)) ||
+            (t.inventoryRefTitle && t.inventoryRefTitle.toLowerCase().includes(normalizedSearch)) ||
+            (t.fileName && t.fileName.toLowerCase().includes(normalizedSearch))
+        ).length;
+
+        const completedMatches = validSubs.filter(
+            s => s.status === 'approved' && matchesSubmission(s)
+        ).length;
+
+        return {
+            review: reviewMatches,
+            assignments: assignmentMatches,
+            templates: templateMatches,
+            completed: completedMatches,
+            total: reviewMatches + assignmentMatches + templateMatches + completedMatches
+        };
+    }, [normalizedSearch, submissions, assignmentBatches, templateGroups]);
+
     if (loading) {
         return (
             <div className="h-screen w-full flex flex-col items-center justify-center bg-[#f8f8f6] dark:bg-[#221d10]">
@@ -1212,6 +1285,82 @@ export default function TaskReviewPage() {
     const activeAssignmentsCount = assignmentBatches.filter(b => !b.isDraft).length;
     const templatesCount = templateGroups.length;
 
+    const handleClearSearch = () => {
+        setSearchQuery('');
+        searchInputRef.current?.focus();
+    };
+
+    const assignmentViewSwitcher = (
+        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shrink-0">
+            <button
+                type="button"
+                onClick={() => setAssignmentViewMode('by_assignment')}
+                className={`min-h-[36px] flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    assignmentViewMode === 'by_assignment'
+                        ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+            >
+                <ClipboardList className="w-3.5 h-3.5 text-amber-600" />
+                <span>By Task</span>
+            </button>
+            <button
+                type="button"
+                onClick={() => setAssignmentViewMode('by_student')}
+                className={`min-h-[36px] flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    assignmentViewMode === 'by_student'
+                        ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+            >
+                <Users className="w-3.5 h-3.5 text-indigo-600" />
+                <span>By Student</span>
+            </button>
+        </div>
+    );
+
+    const tabsMeta: Array<{
+        id: TasksTab;
+        label: string;
+        icon: React.ComponentType<{ className?: string }>;
+        count: number;
+        matchCount: number | null;
+        highlight: boolean;
+    }> = [
+        {
+            id: 'review',
+            label: 'Review',
+            icon: Inbox,
+            count: unresolvedReviewCount,
+            matchCount: searchMatchCounts ? searchMatchCounts.review : null,
+            highlight: unresolvedReviewCount > 0
+        },
+        {
+            id: 'assignments',
+            label: 'Assignments',
+            icon: ClipboardList,
+            count: activeAssignmentsCount,
+            matchCount: searchMatchCounts ? searchMatchCounts.assignments : null,
+            highlight: false
+        },
+        {
+            id: 'templates',
+            label: 'Templates',
+            icon: Library,
+            count: templatesCount,
+            matchCount: searchMatchCounts ? searchMatchCounts.templates : null,
+            highlight: false
+        },
+        {
+            id: 'completed',
+            label: 'Completed',
+            icon: CheckCircle2,
+            count: completedCount,
+            matchCount: searchMatchCounts ? searchMatchCounts.completed : null,
+            highlight: false
+        }
+    ];
+
     return (
         <div className={`text-slate-900 dark:text-slate-100 min-h-screen flex font-sans ${isPopup ? 'bg-transparent' : 'bg-[#f8f8f6] dark:bg-[#221d10]'}`}>
             {!isPopup && <TeacherSidebar teacherProfile={teacherProfile} handleLogout={handleLogout} />}
@@ -1221,21 +1370,18 @@ export default function TaskReviewPage() {
                     title="Tasks & Assignments" 
                     avatarUrl={teacherProfile?.profile_pic_url}
                     userName={teacherProfile?.name}
-                    searchQuery={searchQuery}
-                    onSearchChange={setSearchQuery}
-                    placeholder="Search student, assignment or task..."
                     backLink={teacherProfile?.role === 'admin' ? '/admin-dashboard' : '/teacher-dashboard'}
                 />
 
-                <div className="p-3.5 sm:p-6 md:p-8 space-y-6 max-w-7xl w-full mx-auto flex-1">
+                <div className="p-3.5 sm:p-6 md:p-7 space-y-4 max-w-7xl w-full mx-auto flex-1">
                     {/* Top Action Header Bar */}
                     <div className="flex items-center justify-between gap-3 flex-wrap">
                         <div>
                             <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                                Task Review & Assignments
+                                Tasks & Assignments
                             </h1>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold mt-0.5">
-                                Modern teacher workflow: Review submissions → Track assignments → Reuse templates → Access history
+                            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                                Search tasks, review submissions, and manage classroom assignments in one place.
                             </p>
                         </div>
 
@@ -1246,86 +1392,123 @@ export default function TaskReviewPage() {
                                 setInitialCreateData(null);
                                 setIsCreateModalOpen(true);
                             }}
-                            className="min-h-[44px] px-4 py-2.5 bg-[#ecb613] hover:bg-[#ecb613]/90 text-slate-900 font-black text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center gap-2 active:scale-95"
+                            className="min-h-[42px] px-4 py-2 bg-[#ecb613] hover:bg-[#ecb613]/90 text-slate-900 font-black text-xs sm:text-sm rounded-xl shadow-sm hover:shadow-md transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
                         >
                             <Plus className="w-4 h-4 stroke-[3]" />
-                            <span>+ New Task</span>
+                            <span>New Task</span>
                         </button>
                     </div>
 
-                    {/* 4 Top-Level Views Tabs Navigation */}
-                    <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-x-auto scrollbar-none whitespace-nowrap">
-                        {/* 1. Review (Inbox) Tab */}
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab('review')}
-                            className={`min-h-[42px] flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all shrink-0 ${
-                                activeTab === 'review'
-                                    ? 'bg-[#ecb613] text-slate-900 shadow-sm'
-                                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                            }`}
-                        >
-                            <Inbox className="w-4 h-4" />
-                            <span>Review</span>
-                            {unresolvedReviewCount > 0 && (
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                                    activeTab === 'review' ? 'bg-slate-900 text-[#ecb613]' : 'bg-[#ecb613] text-slate-900'
-                                }`}>
-                                    {unresolvedReviewCount}
-                                </span>
+                    {/* Unified Search & Navigation Workspace Bar */}
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-hidden">
+                        {/* Prominent Global Task Search Input */}
+                        <div className="p-3 sm:p-3.5 border-b border-slate-100 dark:border-slate-800/80">
+                            <div className="relative flex items-center">
+                                <Search className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 absolute left-3.5 pointer-events-none" />
+                                <input
+                                    ref={searchInputRef}
+                                    type="text"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Escape') {
+                                            if (searchQuery) {
+                                                setSearchQuery('');
+                                            } else {
+                                                searchInputRef.current?.blur();
+                                            }
+                                        }
+                                    }}
+                                    placeholder="Search tasks, students, classrooms, or curriculum topics..."
+                                    aria-label="Search tasks, students, classrooms, or curriculum topics"
+                                    className="w-full pl-10 sm:pl-11 pr-20 py-2.5 sm:py-3 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-[#ecb613] focus:ring-2 focus:ring-[#ecb613]/25 transition-all"
+                                />
+                                {isSearching ? (
+                                    <button
+                                        type="button"
+                                        onClick={handleClearSearch}
+                                        className="absolute right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-200/80 dark:bg-slate-700 hover:bg-slate-300/80 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+                                        title="Clear search (Esc)"
+                                    >
+                                        <X className="w-3.5 h-3.5" />
+                                        <span>Clear</span>
+                                    </button>
+                                ) : (
+                                    <kbd className="hidden sm:inline-flex items-center gap-1 absolute right-3 px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-400 pointer-events-none select-none">
+                                        /
+                                    </kbd>
+                                )}
+                            </div>
+
+                            {/* Live Cross-Tab Search Summary Strip */}
+                            {isSearching && searchMatchCounts && (
+                                <div className="mt-2.5 flex items-center justify-between gap-2 flex-wrap text-xs">
+                                    <div className="flex items-center gap-1.5 flex-wrap text-slate-500 dark:text-slate-400">
+                                        <span className="font-semibold">
+                                            Found <strong className="text-slate-900 dark:text-white">{searchMatchCounts.total}</strong> {searchMatchCounts.total === 1 ? 'match' : 'matches'} across tabs:
+                                        </span>
+                                        {tabsMeta.map(t => {
+                                            const count = t.matchCount ?? 0;
+                                            if (count === 0) return null;
+                                            const isCurrent = activeTab === t.id;
+                                            return (
+                                                <button
+                                                    key={t.id}
+                                                    type="button"
+                                                    onClick={() => setActiveTab(t.id)}
+                                                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                                                        isCurrent
+                                                            ? 'bg-[#ecb613]/20 text-amber-900 dark:text-amber-300 border border-[#ecb613]/40'
+                                                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-[#ecb613]/15 hover:text-slate-900 dark:hover:text-white'
+                                                    }`}
+                                                >
+                                                    {t.label} ({count})
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             )}
-                        </button>
+                        </div>
 
-                        {/* 2. Assignments Tab */}
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab('assignments')}
-                            className={`min-h-[42px] flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all shrink-0 ${
-                                activeTab === 'assignments'
-                                    ? 'bg-[#ecb613] text-slate-900 shadow-sm'
-                                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                            }`}
-                        >
-                            <ClipboardList className="w-4 h-4" />
-                            <span>Assignments</span>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                                {activeAssignmentsCount}
-                            </span>
-                        </button>
+                        {/* 4 Top-Level Views Tabs Navigation */}
+                        <div className="flex items-center gap-1.5 p-2 bg-slate-50/70 dark:bg-slate-900/60 overflow-x-auto scrollbar-none whitespace-nowrap">
+                            {tabsMeta.map(tab => {
+                                const Icon = tab.icon;
+                                const isActive = activeTab === tab.id;
+                                const displayCount = isSearching ? (tab.matchCount ?? 0) : tab.count;
+                                const showBadge = isSearching || displayCount > 0 || tab.id !== 'review';
 
-                        {/* 3. Templates Tab */}
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab('templates')}
-                            className={`min-h-[42px] flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all shrink-0 ${
-                                activeTab === 'templates'
-                                    ? 'bg-[#ecb613] text-slate-900 shadow-sm'
-                                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                            }`}
-                        >
-                            <Library className="w-4 h-4" />
-                            <span>Templates</span>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                                {templatesCount}
-                            </span>
-                        </button>
-
-                        {/* 4. Completed Tab */}
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab('completed')}
-                            className={`min-h-[42px] flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all shrink-0 ${
-                                activeTab === 'completed'
-                                    ? 'bg-[#ecb613] text-slate-900 shadow-sm'
-                                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                            }`}
-                        >
-                            <CheckCircle2 className="w-4 h-4" />
-                            <span>Completed</span>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                                {completedCount}
-                            </span>
-                        </button>
+                                return (
+                                    <button
+                                        key={tab.id}
+                                        type="button"
+                                        onClick={() => setActiveTab(tab.id)}
+                                        className={`min-h-[40px] flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all shrink-0 cursor-pointer ${
+                                            isActive
+                                                ? 'bg-[#ecb613] text-slate-900 shadow-xs'
+                                                : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+                                        }`}
+                                    >
+                                        <Icon className="w-4 h-4 shrink-0" />
+                                        <span>{tab.label}</span>
+                                        {showBadge && (
+                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                                isActive
+                                                    ? 'bg-slate-900 text-[#ecb613]'
+                                                    : isSearching && displayCount > 0
+                                                        ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                                                        : tab.highlight
+                                                            ? 'bg-[#ecb613] text-slate-900'
+                                                            : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                            }`}>
+                                                {displayCount}
+                                            </span>
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </div>
                     </div>
 
                     {/* Active View Container */}
@@ -1336,77 +1519,43 @@ export default function TaskReviewPage() {
                                 classrooms={classrooms}
                                 onReview={handleOpenReview}
                                 searchQuery={searchQuery}
+                                onClearSearch={handleClearSearch}
                                 activeSubTab={reviewSubTab}
                                 onSubTabChange={setReviewSubTab}
                             />
                         )}
 
                         {activeTab === 'assignments' && (
-                            <div className="space-y-4">
-                                {/* View Switcher Bar: [ By Assignment ] [ By Student ] */}
-                                <div className="flex items-center justify-between gap-3 flex-wrap bg-white dark:bg-slate-900 p-2 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
-                                    <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
-                                        <button
-                                            type="button"
-                                            onClick={() => setAssignmentViewMode('by_assignment')}
-                                            className={`min-h-[36px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                                assignmentViewMode === 'by_assignment'
-                                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                                            }`}
-                                        >
-                                            <ClipboardList className="w-3.5 h-3.5 text-amber-600" />
-                                            <span>By Assignment</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setAssignmentViewMode('by_student')}
-                                            className={`min-h-[36px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                                assignmentViewMode === 'by_student'
-                                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                                            }`}
-                                        >
-                                            <Users className="w-3.5 h-3.5 text-indigo-600" />
-                                            <span>By Student</span>
-                                        </button>
-                                    </div>
-
-                                    <div className="text-xs text-slate-400 font-semibold px-2">
-                                        {assignmentViewMode === 'by_assignment' 
-                                            ? `Browsing ${assignmentBatches.length} task assignments` 
-                                            : `Browsing ${students.length} students`
-                                        }
-                                    </div>
-                                </div>
-
-                                {assignmentViewMode === 'by_assignment' ? (
-                                    <TaskAssignmentList 
-                                        batches={assignmentBatches}
-                                        classrooms={classrooms}
-                                        onEditAssignment={handleEditAssignment}
-                                        onDeleteAssignment={handleDeleteAssignment}
-                                        onQuickUpdateDueDate={handleQuickUpdateDueDate}
-                                        onReviewSubmission={handleOpenReview}
-                                        onNavigateToRevisionQueue={handleNavigateToRevisionQueue}
-                                        searchQuery={searchQuery}
-                                        onSearchChange={setSearchQuery}
-                                    />
-                                ) : (
-                                    <TaskStudentAssignmentView 
-                                        students={students}
-                                        classrooms={classrooms}
-                                        batches={assignmentBatches}
-                                        submissions={submissions}
-                                        searchQuery={searchQuery}
-                                        onSearchChange={setSearchQuery}
-                                        onReviewSubmission={handleOpenReview}
-                                        onEditAssignment={handleEditAssignment}
-                                        onQuickUpdateDueDate={handleQuickUpdateDueDate}
-                                        onNavigateToRevisionQueue={handleNavigateToRevisionQueue}
-                                    />
-                                )}
-                            </div>
+                            assignmentViewMode === 'by_assignment' ? (
+                                <TaskAssignmentList 
+                                    batches={assignmentBatches}
+                                    classrooms={classrooms}
+                                    onEditAssignment={handleEditAssignment}
+                                    onDeleteAssignment={handleDeleteAssignment}
+                                    onQuickUpdateDueDate={handleQuickUpdateDueDate}
+                                    onReviewSubmission={handleOpenReview}
+                                    onNavigateToRevisionQueue={handleNavigateToRevisionQueue}
+                                    searchQuery={searchQuery}
+                                    onSearchChange={setSearchQuery}
+                                    onClearSearch={handleClearSearch}
+                                    viewModeSwitcher={assignmentViewSwitcher}
+                                />
+                            ) : (
+                                <TaskStudentAssignmentView 
+                                    students={students}
+                                    classrooms={classrooms}
+                                    batches={assignmentBatches}
+                                    submissions={submissions}
+                                    searchQuery={searchQuery}
+                                    onSearchChange={setSearchQuery}
+                                    onClearSearch={handleClearSearch}
+                                    viewModeSwitcher={assignmentViewSwitcher}
+                                    onReviewSubmission={handleOpenReview}
+                                    onEditAssignment={handleEditAssignment}
+                                    onQuickUpdateDueDate={handleQuickUpdateDueDate}
+                                    onNavigateToRevisionQueue={handleNavigateToRevisionQueue}
+                                />
+                            )
                         )}
 
                         {activeTab === 'templates' && (
@@ -1415,6 +1564,7 @@ export default function TaskReviewPage() {
                                 onAssignFromTemplate={handleAssignFromTemplate}
                                 onDeleteTemplate={handleDeleteTemplate}
                                 searchQuery={searchQuery}
+                                onClearSearch={handleClearSearch}
                             />
                         )}
 
@@ -1424,6 +1574,7 @@ export default function TaskReviewPage() {
                                 classrooms={classrooms}
                                 onReview={handleOpenReview}
                                 searchQuery={searchQuery}
+                                onClearSearch={handleClearSearch}
                             />
                         )}
                     </div>

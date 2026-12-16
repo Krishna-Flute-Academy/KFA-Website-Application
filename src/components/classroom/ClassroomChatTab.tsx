@@ -265,8 +265,8 @@ export default function ClassroomChatTab({
                 }
             `}} />
 
-            {/* Chat Frame Container */}
-            <section className="bg-[#efeae2] dark:bg-[#0b141a] border border-slate-200 dark:border-slate-800/80 rounded-3xl h-[650px] flex flex-col overflow-hidden text-left relative shadow-xs">
+            {/* Chat Frame Container — responsive viewport height on mobile */}
+            <section className="bg-[#efeae2] dark:bg-[#0b141a] border border-slate-200 dark:border-slate-800/80 rounded-2xl sm:rounded-3xl h-[calc(100dvh-225px)] min-h-[440px] max-h-[680px] sm:h-[650px] flex flex-col overflow-hidden text-left relative shadow-xs">
                 
                 {/* Chat Top Header */}
                 <div className="h-14 px-4 bg-[#f0f2f5] dark:bg-[#1f2c34] border-b border-slate-200/40 dark:border-slate-800 flex items-center justify-between z-10 select-none">

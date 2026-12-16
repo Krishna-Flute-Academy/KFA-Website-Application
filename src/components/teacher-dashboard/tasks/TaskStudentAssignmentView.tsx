@@ -22,6 +22,8 @@ interface TaskStudentAssignmentViewProps {
     submissions: TaskSubmission[];
     searchQuery: string;
     onSearchChange?: (q: string) => void;
+    onClearSearch?: () => void;
+    viewModeSwitcher?: React.ReactNode;
     onReviewSubmission: (sub: TaskSubmission) => void;
     onEditAssignment: (assignmentId: string) => void;
     onQuickUpdateDueDate: (taskId: string, newDueDate: string) => Promise<void>;
@@ -34,7 +36,8 @@ export default function TaskStudentAssignmentView({
     batches,
     submissions,
     searchQuery,
-    onSearchChange,
+    onClearSearch,
+    viewModeSwitcher,
     onReviewSubmission,
     onEditAssignment,
     onQuickUpdateDueDate,
@@ -44,18 +47,7 @@ export default function TaskStudentAssignmentView({
     const [selectedClassroomId, setSelectedClassroomId] = useState<string>('all');
     const [assignmentStatusFilter, setAssignmentStatusFilter] = useState<'all' | 'active' | 'past_due' | 'completed'>('all');
     const [learnerLifecycleFilter, setLearnerLifecycleFilter] = useState<'active' | 'all' | 'paused'>('active');
-    const [localStudentSearch, setLocalStudentSearch] = useState('');
     const [studentTaskSearch, setStudentTaskSearch] = useState('');
-    const [isAutocompleteFocused, setIsAutocompleteFocused] = useState(false);
-
-    // Instant autocomplete student matches (top 6)
-    const autocompleteMatches = useMemo(() => {
-        if (!localStudentSearch.trim()) return [];
-        const q = localStudentSearch.toLowerCase().trim();
-        return students
-            .filter(s => s.name.toLowerCase().includes(q))
-            .slice(0, 6);
-    }, [localStudentSearch, students]);
 
     // Classrooms lookup map
     const classroomsMap = useMemo(() => {
@@ -171,10 +163,10 @@ export default function TaskStudentAssignmentView({
         return map;
     }, [students, batches, submissions]);
 
-    // Effective search term combining top-level search and local search
+    // Effective search term driven by the unified search bar
     const effectiveStudentSearch = useMemo(() => {
-        return (localStudentSearch || searchQuery).toLowerCase().trim();
-    }, [localStudentSearch, searchQuery]);
+        return searchQuery.toLowerCase().trim();
+    }, [searchQuery]);
 
     // Filter students list based on search, classroom, lifecycle and assignment status
     const filteredStudents = useMemo(() => {
@@ -290,167 +282,101 @@ export default function TaskStudentAssignmentView({
 
     return (
         <div className="space-y-4">
-            {/* Top Control Bar: Search & Filters */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs space-y-3">
-                <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-                    {/* Student Search Autocomplete Input */}
-                    <div className="relative flex-1">
-                        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                        <input
-                            type="text"
-                            placeholder="Search student, assignment or task..."
-                            value={localStudentSearch}
-                            onFocus={() => setIsAutocompleteFocused(true)}
-                            onBlur={() => setTimeout(() => setIsAutocompleteFocused(false), 250)}
-                            onChange={(e) => {
-                                setLocalStudentSearch(e.target.value);
-                                onSearchChange?.(e.target.value);
-                                setIsAutocompleteFocused(true);
-                            }}
-                            className="w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#ecb613] transition-all"
-                        />
-                        {localStudentSearch && (
+            {/* Compact Unified Filter Bar */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xs space-y-2.5">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                        {viewModeSwitcher}
+
+                        {/* Status Tabs */}
+                        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl overflow-x-auto scrollbar-none">
                             <button
                                 type="button"
-                                onClick={() => {
-                                    setLocalStudentSearch('');
-                                    onSearchChange?.('');
-                                }}
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
+                                onClick={() => setAssignmentStatusFilter('all')}
+                                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                                    assignmentStatusFilter === 'all'
+                                        ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'
+                                }`}
                             >
-                                Clear
+                                All
                             </button>
-                        )}
-
-                        {/* Autocomplete Dropdown Popup */}
-                        {isAutocompleteFocused && autocompleteMatches.length > 0 && !selectedStudentId && (
-                            <div className="absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-50 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800 animate-in fade-in slide-in-from-top-2 duration-150">
-                                <div className="px-3.5 py-1.5 bg-slate-50 dark:bg-slate-800/60 text-[10px] font-black uppercase text-slate-400 tracking-wider">
-                                    Quick Select Student
-                                </div>
-                                {autocompleteMatches.map(st => (
-                                    <button
-                                        key={st.id}
-                                        type="button"
-                                        onMouseDown={(e) => {
-                                            e.preventDefault();
-                                            setSelectedStudentId(st.id);
-                                            setIsAutocompleteFocused(false);
-                                        }}
-                                        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-amber-50/80 dark:hover:bg-amber-950/30 text-left transition-colors cursor-pointer"
-                                    >
-                                        <div className="flex items-center gap-2.5 min-w-0">
-                                            <div className="w-8 h-8 rounded-xl bg-[#ecb613]/20 border border-[#ecb613]/30 flex items-center justify-center font-black text-xs text-[#ecb613] shrink-0">
-                                                {st.profile_pic_url ? (
-                                                    <img src={st.profile_pic_url} alt={st.name} className="w-full h-full object-cover rounded-xl" />
-                                                ) : (
-                                                    st.name.charAt(0)
-                                                )}
-                                            </div>
-                                            <div className="min-w-0">
-                                                <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">{st.name}</p>
-                                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                                    {st.classroom_names?.join(' • ') || 'No Classroom'}
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <span className="text-[11px] font-bold text-[#ecb613] bg-amber-500/10 px-2 py-0.5 rounded-md shrink-0">
-                                            Inspect
-                                        </span>
-                                    </button>
-                                ))}
-                            </div>
-                        )}
+                            <button
+                                type="button"
+                                onClick={() => setAssignmentStatusFilter('active')}
+                                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                                    assignmentStatusFilter === 'active'
+                                        ? 'bg-white dark:bg-slate-700 text-amber-700 dark:text-amber-300 shadow-xs'
+                                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'
+                                }`}
+                            >
+                                Active
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setAssignmentStatusFilter('past_due')}
+                                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                                    assignmentStatusFilter === 'past_due'
+                                        ? 'bg-white dark:bg-slate-700 text-rose-700 dark:text-rose-300 shadow-xs'
+                                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'
+                                }`}
+                            >
+                                Past Due
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setAssignmentStatusFilter('completed')}
+                                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                                    assignmentStatusFilter === 'completed'
+                                        ? 'bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-xs'
+                                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'
+                                }`}
+                            >
+                                Completed
+                            </button>
+                        </div>
                     </div>
 
-                    {/* Classroom Dropdown */}
-                    <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-xs font-bold text-slate-400 hidden sm:inline">Classroom:</span>
+                    <div className="flex items-center justify-end gap-2 flex-wrap">
+                        {/* Learner Lifecycle Filter Toggle */}
+                        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setLearnerLifecycleFilter('active')}
+                                className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                    learnerLifecycleFilter === 'active'
+                                        ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                }`}
+                            >
+                                Active Learners
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setLearnerLifecycleFilter('all')}
+                                className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                    learnerLifecycleFilter === 'all'
+                                        ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                }`}
+                            >
+                                All
+                            </button>
+                        </div>
+
+                        {/* Classroom Dropdown */}
                         <select
                             value={selectedClassroomId}
                             onChange={(e) => setSelectedClassroomId(e.target.value)}
+                            aria-label="Filter students by classroom"
                             className="min-h-[38px] px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#ecb613]"
                         >
-                            <option value="all">All Classrooms ({students.length} students)</option>
+                            <option value="all">All Classrooms ({students.length})</option>
                             {availableClassrooms.map(c => (
                                 <option key={c.id} value={c.id}>{c.name}</option>
                             ))}
                         </select>
                     </div>
-
-                    {/* Learner Lifecycle Filter Toggle */}
-                    <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shrink-0">
-                        <button
-                            type="button"
-                            onClick={() => setLearnerLifecycleFilter('active')}
-                            className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                                learnerLifecycleFilter === 'active'
-                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900'
-                            }`}
-                        >
-                            Active Learners
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setLearnerLifecycleFilter('all')}
-                            className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                                learnerLifecycleFilter === 'all'
-                                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900'
-                            }`}
-                        >
-                            All (incl. Paused)
-                        </button>
-                    </div>
-                </div>
-
-                {/* Status Tabs Bar */}
-                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                    <button
-                        type="button"
-                        onClick={() => setAssignmentStatusFilter('all')}
-                        className={`min-h-[32px] px-3 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${
-                            assignmentStatusFilter === 'all'
-                                ? 'bg-[#ecb613]/20 text-amber-900 dark:text-amber-200 border border-[#ecb613]/50'
-                                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                        }`}
-                    >
-                        All
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setAssignmentStatusFilter('active')}
-                        className={`min-h-[32px] px-3 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${
-                            assignmentStatusFilter === 'active'
-                                ? 'bg-amber-500/20 text-amber-900 dark:text-amber-200 border border-amber-500/50'
-                                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                        }`}
-                    >
-                        Active
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setAssignmentStatusFilter('past_due')}
-                        className={`min-h-[32px] px-3 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${
-                            assignmentStatusFilter === 'past_due'
-                                ? 'bg-rose-500/20 text-rose-900 dark:text-rose-200 border border-rose-500/50'
-                                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                        }`}
-                    >
-                        Past Due
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setAssignmentStatusFilter('completed')}
-                        className={`min-h-[32px] px-3 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${
-                            assignmentStatusFilter === 'completed'
-                                ? 'bg-emerald-500/20 text-emerald-900 dark:text-emerald-200 border border-emerald-500/50'
-                                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                        }`}
-                    >
-                        Completed
-                    </button>
                 </div>
             </div>
 

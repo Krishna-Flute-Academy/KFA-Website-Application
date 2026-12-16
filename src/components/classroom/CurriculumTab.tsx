@@ -189,23 +189,23 @@ export default function CurriculumTab({
     return (
         <div className="max-w-7xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-300 text-left space-y-5">
             {/* Header Card */}
-            <section className="relative overflow-hidden p-5 md:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <section className="relative overflow-hidden p-4 sm:p-5 md:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
                     <div className="space-y-1">
                         <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-amber-500/10 border border-amber-500/20 rounded-full text-[10px] text-amber-600 dark:text-amber-400 font-extrabold tracking-widest uppercase">
                             <Sparkles className="size-3 text-amber-500" />
                             <span>Classroom Curriculum</span>
                         </div>
-                        <h1 className="text-xl md:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+                        <h1 className="text-lg sm:text-xl md:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
                             Materials &amp; <span className="text-[#ecb613]">Student Access</span>
                         </h1>
                         <p className="text-xs text-slate-500 dark:text-slate-400 font-medium max-w-2xl">
-                            Add materials from Inventory (locked by default for everyone). Click any student&apos;s name below a topic to unlock or lock it for them — students only see items unlocked for them.
+                            Tap any student&apos;s name under a topic to unlock or lock it for them.
                         </p>
                     </div>
                     <button
                         onClick={() => setIsInventoryDrawerOpen(true)}
-                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#ecb613] hover:bg-amber-500 text-slate-950 font-black text-xs tracking-wider uppercase transition-all shadow-sm hover:-translate-y-0.5 active:translate-y-0 shrink-0 cursor-pointer"
+                        className="w-full md:w-auto min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#ecb613] hover:bg-amber-500 text-slate-950 font-black text-xs tracking-wider uppercase transition-all shadow-sm hover:-translate-y-0.5 active:translate-y-0 shrink-0 cursor-pointer"
                         type="button"
                     >
                         <Plus className="size-4 stroke-[3]" />
@@ -288,32 +288,32 @@ export default function CurriculumTab({
             ) : (
                 <>
                     {/* Search & Expand/Collapse Bar */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xs">
-                        <div className="relative flex-1 max-w-md">
-                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-3.5 text-slate-400" />
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xs">
+                        <div className="relative flex-1 sm:max-w-md">
+                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
                             <input
                                 type="text"
                                 placeholder="Search modules, chapters, or topics..."
                                 value={curriculumSearchQuery}
                                 onChange={(e) => setCurriculumSearchQuery(e.target.value)}
-                                className="w-full pl-9 pr-8 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#ecb613] font-semibold"
+                                className="w-full min-h-[40px] pl-10 pr-8 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#ecb613] font-semibold"
                             />
                             {curriculumSearchQuery && (
                                 <button
                                     type="button"
                                     onClick={() => setCurriculumSearchQuery('')}
-                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-slate-400 hover:text-slate-600 cursor-pointer"
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:text-slate-600 cursor-pointer"
                                     aria-label="Clear search"
                                 >
                                     <X className="size-3.5" />
                                 </button>
                             )}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="grid grid-cols-2 sm:flex items-center gap-2">
                             <button
                                 type="button"
                                 onClick={handleExpandAllCurriculum}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                                className="min-h-[38px] justify-center inline-flex items-center gap-1 px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
                             >
                                 <ChevronDown className="size-3.5 text-[#ecb613]" />
                                 <span>Expand All</span>
@@ -321,7 +321,7 @@ export default function CurriculumTab({
                             <button
                                 type="button"
                                 onClick={handleCollapseAllCurriculum}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                                className="min-h-[38px] justify-center inline-flex items-center gap-1 px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
                             >
                                 <ChevronUp className="size-3.5 text-[#ecb613]" />
                                 <span>Collapse All</span>
@@ -456,14 +456,14 @@ export default function CurriculumTab({
                                                                 </div>
 
                                                                 {/* Module Bulk Controls */}
-                                                                <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
+                                                                <div className="flex items-center gap-1.5 w-full sm:w-auto justify-end shrink-0" onClick={e => e.stopPropagation()}>
                                                                     {visibleStudents.length > 0 && modLessons.length > 0 && (
                                                                         <>
                                                                             <button
                                                                                 type="button"
                                                                                 disabled={isModBusy}
                                                                                 onClick={() => handleBulkAction('level', mod.id, 'unlocked')}
-                                                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 dark:hover:bg-emerald-900/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                                                                className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 dark:hover:bg-emerald-900/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
                                                                                 title="Unlock all topics in this module"
                                                                             >
                                                                                 {isModBusy ? <Loader2 className="size-3 animate-spin" /> : <Unlock className="size-3" />}
@@ -473,7 +473,7 @@ export default function CurriculumTab({
                                                                                 type="button"
                                                                                 disabled={isModBusy}
                                                                                 onClick={() => handleBulkAction('level', mod.id, 'locked')}
-                                                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                                                                className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
                                                                                 title="Lock all topics in this module"
                                                                             >
                                                                                 <Lock className="size-3" />
@@ -486,7 +486,7 @@ export default function CurriculumTab({
                                                                         disabled={isModDeleting}
                                                                         onClick={() => handleConfirmRemove('level', mod)}
                                                                         onMouseLeave={() => { if (confirmRemoveKey === modRemoveKey) setConfirmRemoveKey(null); }}
-                                                                        className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                                                                        className={`min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
                                                                             confirmRemoveKey === modRemoveKey
                                                                                 ? 'bg-rose-600 text-white border-rose-600'
                                                                                 : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600 hover:border-rose-200'
@@ -501,11 +501,11 @@ export default function CurriculumTab({
 
                                                             {/* Level 2: Chapters List (Child of Module) */}
                                                             {isModOpen && (
-                                                                <div className="px-3 sm:px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-950/20">
+                                                                <div className="px-2.5 sm:px-5 py-2.5 sm:py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-950/20">
                                                                     {modChapters.length === 0 ? (
                                                                         <p className="text-xs text-slate-400 py-2 pl-4">No chapters added in this module.</p>
                                                                     ) : (
-                                                                        <div className="border-l-2 border-amber-300/60 dark:border-amber-500/30 pl-3 sm:pl-4 space-y-2.5">
+                                                                        <div className="border-l-2 border-amber-300/60 dark:border-amber-500/30 pl-2 sm:pl-4 space-y-2.5">
                                                                             {modChapters.map((chap: any, chapIdx: number) => {
                                                                                 const isChapOpen = hasSearch ? true : !!expandedChapters[chap.id];
                                                                                 const chapLessons = chap.lessons || [];
@@ -580,14 +580,14 @@ export default function CurriculumTab({
                                                                                                 </div>
                                                                                             </div>
 
-                                                                                            <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
+                                                                                            <div className="flex items-center gap-1.5 w-full sm:w-auto justify-end shrink-0" onClick={e => e.stopPropagation()}>
                                                                                                 {visibleStudents.length > 0 && chapLessons.length > 0 && (
                                                                                                     <>
                                                                                                         <button
                                                                                                             type="button"
                                                                                                             disabled={isChapBusy}
                                                                                                             onClick={() => handleBulkAction('chapter', chap.id, 'unlocked')}
-                                                                                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold border border-emerald-200/70 dark:border-emerald-800/40 cursor-pointer disabled:opacity-50"
+                                                                                                            className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold border border-emerald-200/70 dark:border-emerald-800/40 cursor-pointer disabled:opacity-50"
                                                                                                         >
                                                                                                             {isChapBusy ? <Loader2 className="size-2.5 animate-spin" /> : <Unlock className="size-2.5" />}
                                                                                                             <span>Unlock All</span>
@@ -596,7 +596,7 @@ export default function CurriculumTab({
                                                                                                             type="button"
                                                                                                             disabled={isChapBusy}
                                                                                                             onClick={() => handleBulkAction('chapter', chap.id, 'locked')}
-                                                                                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold border border-slate-200 dark:border-slate-700 cursor-pointer disabled:opacity-50"
+                                                                                                            className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold border border-slate-200 dark:border-slate-700 cursor-pointer disabled:opacity-50"
                                                                                                         >
                                                                                                             <Lock className="size-2.5" />
                                                                                                             <span>Lock All</span>
@@ -608,7 +608,7 @@ export default function CurriculumTab({
                                                                                                     disabled={isChapDeleting}
                                                                                                     onClick={() => handleConfirmRemove('chapter', chap)}
                                                                                                     onMouseLeave={() => { if (confirmRemoveKey === chapRemoveKey) setConfirmRemoveKey(null); }}
-                                                                                                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                                                                                                    className={`min-h-[32px] inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
                                                                                                         confirmRemoveKey === chapRemoveKey
                                                                                                             ? 'bg-rose-600 text-white border-rose-600'
                                                                                                             : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600'
@@ -623,11 +623,11 @@ export default function CurriculumTab({
 
                                                                                         {/* Level 3: Topics List (Child of Chapter) */}
                                                                                         {isChapOpen && (
-                                                                                            <div className="border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-4 py-2.5">
+                                                                                            <div className="border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 sm:px-4 py-2.5">
                                                                                                 {chapLessons.length === 0 ? (
                                                                                                     <p className="text-[11px] text-slate-400 py-1.5 pl-3">No topics added in this chapter.</p>
                                                                                                 ) : (
-                                                                                                    <div className="border-l-2 border-slate-200 dark:border-slate-700/80 pl-3 sm:pl-3.5 divide-y divide-slate-100 dark:divide-slate-800/80">
+                                                                                                    <div className="border-l-2 border-slate-200 dark:border-slate-700/80 pl-2 sm:pl-3.5 divide-y divide-slate-100 dark:divide-slate-800/80">
                                                                                                         {chapLessons.map((lesson: any, lessonIdx: number) => {
                                                                                                             const media = getCurriculumMediaInfo(lesson);
                                                                                                             const topicNum = lesson.lesson_number ?? (lessonIdx + 1);
@@ -667,14 +667,14 @@ export default function CurriculumTab({
                                                                                                                             </span>
                                                                                                                         </button>
 
-                                                                                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                                                                                        <div className="flex items-center gap-1.5 w-full sm:w-auto justify-end shrink-0">
                                                                                                                             {visibleStudents.length > 1 && (
                                                                                                                                 <>
                                                                                                                                     <button
                                                                                                                                         type="button"
                                                                                                                                         disabled={isLessonBusy}
                                                                                                                                         onClick={() => handleBulkAction('topic', lesson.id, 'unlocked')}
-                                                                                                                                        className="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold border border-emerald-200/70 dark:border-emerald-800/40 cursor-pointer disabled:opacity-50"
+                                                                                                                                        className="min-h-[30px] px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold border border-emerald-200/70 dark:border-emerald-800/40 cursor-pointer disabled:opacity-50"
                                                                                                                                         title="Unlock for all students"
                                                                                                                                     >
                                                                                                                                         Unlock All
@@ -683,7 +683,7 @@ export default function CurriculumTab({
                                                                                                                                         type="button"
                                                                                                                                         disabled={isLessonBusy}
                                                                                                                                         onClick={() => handleBulkAction('topic', lesson.id, 'locked')}
-                                                                                                                                        className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold border border-slate-200 dark:border-slate-700 cursor-pointer disabled:opacity-50"
+                                                                                                                                        className="min-h-[30px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold border border-slate-200 dark:border-slate-700 cursor-pointer disabled:opacity-50"
                                                                                                                                         title="Lock for all students"
                                                                                                                                     >
                                                                                                                                         Lock All
@@ -695,7 +695,7 @@ export default function CurriculumTab({
                                                                                                                                 disabled={isLessonDeleting}
                                                                                                                                 onClick={() => handleConfirmRemove('topic', lesson)}
                                                                                                                                 onMouseLeave={() => { if (confirmRemoveKey === lessonRemoveKey) setConfirmRemoveKey(null); }}
-                                                                                                                                className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md border text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                                                                                                                                className={`min-h-[30px] inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
                                                                                                                                     confirmRemoveKey === lessonRemoveKey
                                                                                                                                         ? 'bg-rose-600 text-white border-rose-600'
                                                                                                                                         : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600'
@@ -710,7 +710,7 @@ export default function CurriculumTab({
 
                                                                                                                     {/* 1-Click Per-Student Lock / Unlock Pills */}
                                                                                                                     {visibleStudents.length > 0 && (
-                                                                                                                        <div className="flex flex-wrap items-center gap-1.5 pl-10">
+                                                                                                                        <div className="flex flex-wrap items-center gap-1.5 pl-0 sm:pl-10">
                                                                                                                             {visibleStudents.map(student => {
                                                                                                                                 const status = getStudentLessonStatus(student.student_id, lesson.id);
                                                                                                                                 const pillBusy = isUpdatingProgress === `${student.student_id}_${lesson.id}` || isLessonBusy;

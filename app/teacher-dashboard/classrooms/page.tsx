@@ -1667,24 +1667,25 @@ export default function ClassroomsPage() {
                 />
 
                 <div className="p-3 sm:p-6 md:p-8 w-full flex-1 overflow-y-auto">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 sm:mb-8 gap-4">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 sm:mb-8 gap-3 sm:gap-4">
                         <div>
                             <h1 className="admin-page-title">Classroom Management</h1>
                             <p className="admin-page-subtitle">Manage your active music sessions, schedules, and student enrollment.</p>
                         </div>
                         {teacherProfile?.role === 'admin' && (
-                            <div className="admin-btn-group">
+                            <div className="grid grid-cols-2 sm:flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
                                 <button
                                     onClick={() => setShowRecycleBin(true)}
-                                    className="admin-btn admin-btn-secondary"
+                                    className="admin-btn admin-btn-secondary justify-center min-h-[42px] text-xs sm:text-sm"
                                     title={`Recycle Bin (${recycleBin.length} deleted classrooms)`}
                                 >
                                     <span className="material-symbols-outlined text-lg shrink-0">delete_sweep</span>
-                                    <span className="hidden sm:inline">Recycle Bin ({recycleBin.length})</span>
+                                    <span>Trash ({recycleBin.length})</span>
                                 </button>
-                                <Link href={activeView === 'temporary' ? '/teacher-dashboard/classrooms/add?type=temporary' : '/teacher-dashboard/classrooms/add'}>
-                                    <button className="admin-btn admin-btn-primary" title="Configure New Class">
+                                <Link href={activeView === 'temporary' ? '/teacher-dashboard/classrooms/add?type=temporary' : '/teacher-dashboard/classrooms/add'} className="w-full sm:w-auto">
+                                    <button className="admin-btn admin-btn-primary w-full justify-center min-h-[42px] text-xs sm:text-sm" title="Configure New Class">
                                         <PlusCircle className="size-4 sm:size-5 shrink-0" />
+                                        <span className="sm:hidden">New Class</span>
                                         <span className="hidden sm:inline">Configure New Class</span>
                                     </button>
                                 </Link>
@@ -1693,8 +1694,8 @@ export default function ClassroomsPage() {
                     </div>
 
                     {/* Filter Bar */}
-                    <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm mb-8 flex flex-col md:flex-row justify-between items-center gap-4">
-                        <div className="flex overflow-x-auto scrollbar-none whitespace-nowrap bg-slate-100 dark:bg-slate-800 rounded-xl p-1 w-full md:w-auto gap-1">
+                    <div className="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm mb-5 sm:mb-8 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3 sm:gap-4">
+                        <div className="flex overflow-x-auto scrollbar-none whitespace-nowrap bg-slate-100 dark:bg-slate-800 rounded-xl p-1 w-full md:w-auto gap-1 snap-x">
                             {viewMode === 'list' ? (
                                 <>
                                     <button 
@@ -1735,44 +1736,46 @@ export default function ClassroomsPage() {
                                 </div>
                             )}
                         </div>
-                        <div className="flex items-center gap-3 w-full md:w-auto">
+                        <div className="flex items-center gap-2 sm:gap-3 w-full md:w-auto">
                             <div className="relative flex-1 md:w-64">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 size-5" />
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 size-4 sm:size-5" />
                                 <input 
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
-                                    className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-[#fef3c7]" 
-                                    placeholder="Search classroom, teacher, or student name..." 
+                                    className="w-full pl-9 sm:pl-10 pr-3 py-2 min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-[#fef3c7] outline-none" 
+                                    placeholder="Search classroom, teacher, student..." 
                                     type="text"
                                 />
                             </div>
-                            <div className="inline-flex rounded-lg shadow-sm bg-white dark:bg-slate-900 p-1 border border-slate-200 dark:border-slate-800 h-[38px]">
+                            <div className="inline-flex rounded-xl shadow-sm bg-white dark:bg-slate-900 p-1 border border-slate-200 dark:border-slate-800 min-h-[40px] shrink-0">
                                 <button 
                                     onClick={() => setViewMode('list')}
-                                    className={`px-3 py-1 text-sm rounded-md flex items-center justify-center transition-colors ${viewMode === 'list' ? 'bg-[#fef3c7] dark:bg-[#ecb613]/20 text-[#92400e] dark:text-[#ecb613] font-bold' : 'text-slate-400 hover:text-slate-600 dark:hover:text-[#ecb613] bg-transparent'}`}
+                                    className={`px-2.5 sm:px-3 py-1 text-sm rounded-lg flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'list' ? 'bg-[#fef3c7] dark:bg-[#ecb613]/20 text-[#92400e] dark:text-[#ecb613] font-bold' : 'text-slate-400 hover:text-slate-600 dark:hover:text-[#ecb613] bg-transparent'}`}
                                     title="List View"
+                                    aria-label="List View"
                                 >
                                     <List className="size-4" />
                                 </button>
                                 <button 
                                     onClick={() => setViewMode('calendar')}
-                                    className={`px-3 py-1 text-sm rounded-md flex items-center justify-center transition-colors ${viewMode === 'calendar' ? 'bg-[#fef3c7] dark:bg-[#ecb613]/20 text-[#92400e] dark:text-[#ecb613] font-bold' : 'text-slate-400 hover:text-slate-600 dark:hover:text-[#ecb613] bg-transparent'}`}
+                                    className={`px-2.5 sm:px-3 py-1 text-sm rounded-lg flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'calendar' ? 'bg-[#fef3c7] dark:bg-[#ecb613]/20 text-[#92400e] dark:text-[#ecb613] font-bold' : 'text-slate-400 hover:text-slate-600 dark:hover:text-[#ecb613] bg-transparent'}`}
                                     title="Calendar View"
+                                    aria-label="Calendar View"
                                 >
                                     <Calendar className="size-4" />
                                 </button>
                             </div>
-                            <div className="relative">
+                            <div className="relative shrink-0">
                                 <button 
                                     onClick={() => setShowFilterDropdown(!showFilterDropdown)}
-                                    className={`flex items-center gap-2 px-4 py-2 border rounded-xl text-sm font-bold transition-all h-[38px] cursor-pointer ${
+                                    className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 border rounded-xl text-xs sm:text-sm font-bold transition-all min-h-[40px] cursor-pointer ${
                                         statusFilter !== 'all' || formatFilter !== 'all'
                                             ? 'bg-amber-50 border-amber-300 text-[#b45309] dark:bg-amber-955/20 dark:border-amber-900/50 dark:text-amber-400'
                                             : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-350 hover:bg-slate-50 dark:hover:bg-slate-800'
                                     }`}
                                 >
                                     <Filter className="size-4" />
-                                    <span>Filter</span>
+                                    <span className="hidden xs:inline sm:inline">Filter</span>
                                     {(statusFilter !== 'all' || formatFilter !== 'all') && (
                                         <span className="size-2 rounded-full bg-rose-500 animate-pulse" />
                                     )}

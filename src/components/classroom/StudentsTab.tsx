@@ -457,17 +457,17 @@ export default function StudentsTab({
     return (
         <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 text-left">
             {/* Actions Header */}
-            <div className="flex justify-between items-end flex-wrap gap-4">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end gap-3 sm:gap-4">
                 <div>
-                    <h3 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">Student Roster</h3>
-                    <p className="text-slate-500 dark:text-slate-400 mt-1">Managing {students.length} students in {classroom.name}</p>
+                    <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">Student Roster</h3>
+                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">Managing {students.length} students in {classroom.name}</p>
                 </div>
-                <div className="flex gap-3 flex-wrap items-center">
+                <div className="grid grid-cols-2 sm:flex gap-2 sm:gap-3 flex-wrap items-center w-full sm:w-auto">
                     {/* Bulk Action Button */}
                     {selectedStudentIds.size > 0 && (
                         <button
                             onClick={openBulkMentorModal}
-                            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white rounded-xl font-bold text-xs shadow-md transition-all animate-in zoom-in-95 cursor-pointer active:scale-95"
+                            className="col-span-2 sm:col-span-1 justify-center min-h-[42px] flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white rounded-xl font-bold text-xs shadow-md transition-all animate-in zoom-in-95 cursor-pointer active:scale-95"
                         >
                             <Lightbulb className="w-4 h-4 text-amber-200" />
                             <span>Add Mentor Note ({selectedStudentIds.size})</span>
@@ -476,44 +476,44 @@ export default function StudentsTab({
 
                     <button
                         onClick={openMakeupModal}
-                        className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-600/20 cursor-pointer"
+                        className="justify-center min-h-[42px] flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
                     >
-                        <Calendar className="w-4 h-4" />
+                        <Calendar className="w-4 h-4 shrink-0" />
                         <span>Schedule Makeup</span>
                     </button>
 
                     <button
                         onClick={openDirectoryModal}
-                        className="flex items-center gap-2 px-4 py-2 bg-[#ecb613] text-slate-900 rounded-xl text-xs font-bold hover:bg-[#ecb613]/90 transition-all shadow-md shadow-[#ecb613]/20 cursor-pointer"
+                        className="justify-center min-h-[42px] flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 bg-[#ecb613] text-slate-900 rounded-xl text-xs font-bold hover:bg-[#ecb613]/90 transition-all shadow-sm cursor-pointer"
                     >
-                        <UserPlus className="w-4 h-4" />
-                        <span>Add from Directory</span>
+                        <UserPlus className="w-4 h-4 shrink-0" />
+                        <span>Add Student</span>
                     </button>
                 </div>
             </div>
 
             {/* Bulk Selection Notification Bar */}
             {selectedStudentIds.size > 0 && (
-                <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-2xl p-3.5 flex items-center justify-between gap-4 shadow-xs animate-in slide-in-from-top-2">
+                <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs animate-in slide-in-from-top-2">
                     <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center font-black text-xs">
+                        <div className="w-8 h-8 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center font-black text-xs shrink-0">
                             {selectedStudentIds.size}
                         </div>
                         <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
-                            {selectedStudentIds.size} student{selectedStudentIds.size > 1 ? 's' : ''} selected. You can apply the same guidance note to all of them in one click.
+                            {selectedStudentIds.size} student{selectedStudentIds.size > 1 ? 's' : ''} selected. Apply one guidance note to all in one click.
                         </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
                         <button
                             onClick={openBulkMentorModal}
-                            className="px-3.5 py-1.5 bg-[#7C5E3F] hover:bg-amber-900 text-white text-xs font-extrabold rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer"
+                            className="flex-1 sm:flex-initial justify-center min-h-[38px] px-3.5 py-1.5 bg-[#7C5E3F] hover:bg-amber-900 text-white text-xs font-extrabold rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer"
                         >
                             <Lightbulb className="w-3.5 h-3.5 text-amber-300" />
                             <span>Compose Note →</span>
                         </button>
                         <button
                             onClick={() => setSelectedStudentIds(new Set())}
-                            className="px-2.5 py-1.5 text-slate-500 hover:text-slate-700 text-xs font-bold cursor-pointer"
+                            className="min-h-[38px] px-3 py-1.5 text-slate-500 hover:text-slate-700 text-xs font-bold cursor-pointer"
                         >
                             Clear
                         </button>
@@ -521,9 +521,117 @@ export default function StudentsTab({
                 </div>
             )}
 
-            {/* Student Table / Roster */}
+            {/* Student Table / Mobile Cards Roster */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden mt-2">
-                <div className="overflow-x-auto">
+                {/* Mobile Card List View */}
+                <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                    {paginatedStudents.length === 0 ? (
+                        <div className="p-8 text-center bg-slate-50/50 dark:bg-slate-800/30">
+                            <p className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-3">No students enrolled yet.</p>
+                            <button
+                                onClick={openDirectoryModal}
+                                className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#ecb613] text-slate-900 rounded-xl text-xs font-bold hover:bg-[#ecb613]/90 transition-colors shadow-sm cursor-pointer"
+                            >
+                                <UserPlus className="w-4 h-4" /> Add from Directory
+                            </button>
+                        </div>
+                    ) : (
+                        paginatedStudents.map(student => {
+                            const isSelected = selectedStudentIds.has(student.student_id);
+                            const realProgress = getRealStudentProgress(student.student_id, 0);
+                            const submission = getStudentSubmissionRate(student.student_id, student.level || 'Level 1', student.mock_submission);
+                            const attendance = getStudentAttendanceRate(student.student_id, student.mock_attendance);
+                            const score = getStudentAvgScore(student.student_id, student.mock_score);
+
+                            const calcValues = [realProgress];
+                            if (submission !== null) calcValues.push(submission);
+                            if (attendance !== null) calcValues.push(attendance);
+                            if (score !== null) calcValues.push(score * 10);
+                            const cumulativeAverage = Math.round(calcValues.reduce((a, b) => a + b, 0) / calcValues.length);
+                            let calculatedStatus: 'Consistent' | 'Improving' | 'At Risk' = 'At Risk';
+                            if (submission === null && attendance === null && score === null) calculatedStatus = 'Consistent';
+                            else if (cumulativeAverage >= 80) calculatedStatus = 'Consistent';
+                            else if (cumulativeAverage >= 65) calculatedStatus = 'Improving';
+
+                            return (
+                                <div key={student.id} className={`p-3.5 space-y-3 transition-colors ${isSelected ? 'bg-amber-50/50 dark:bg-amber-950/20' : ''}`}>
+                                    <div className="flex items-start justify-between gap-2.5">
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                            <button
+                                                type="button"
+                                                onClick={() => toggleSelectStudent(student.student_id)}
+                                                className="p-1 -ml-1 text-slate-400 hover:text-slate-600 cursor-pointer shrink-0"
+                                                aria-label={`Select ${student.name}`}
+                                            >
+                                                {isSelected ? <CheckSquare className="w-5 h-5 text-amber-600" /> : <Square className="w-5 h-5" />}
+                                            </button>
+                                            <div className="relative shrink-0 select-none">
+                                                <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden border border-slate-200 dark:border-slate-600 flex items-center justify-center">
+                                                    {student.profile_pic_url ? (
+                                                        <img alt={student.name} className="w-full h-full object-cover" src={student.profile_pic_url} loading="lazy" />
+                                                    ) : (
+                                                        <span className="text-sm font-bold text-slate-500 dark:text-slate-400">{student.name.charAt(0)}</span>
+                                                    )}
+                                                </div>
+                                                {student.is_online && (
+                                                    <span className="absolute bottom-0 right-0 block h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-800 animate-pulse" />
+                                                )}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <Link href={`/teacher-dashboard/students/${student.student_id}`} className="text-sm font-extrabold text-slate-900 dark:text-white hover:text-[#ecb613] transition-colors truncate block">
+                                                    {student.name}
+                                                </Link>
+                                                <span className={`mt-0.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${getStatusColor(calculatedStatus)}`}>
+                                                    {calculatedStatus}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-4 gap-1.5 text-center">
+                                        <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl py-1.5 px-1">
+                                            <p className="text-[9px] font-bold text-slate-400 uppercase">Progress</p>
+                                            <p className="text-xs font-black text-slate-900 dark:text-white mt-0.5">{realProgress}%</p>
+                                        </div>
+                                        <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl py-1.5 px-1">
+                                            <p className="text-[9px] font-bold text-slate-400 uppercase">Tasks</p>
+                                            <p className="text-xs font-black text-slate-900 dark:text-white mt-0.5">{submission ?? 0}%</p>
+                                        </div>
+                                        <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl py-1.5 px-1">
+                                            <p className="text-[9px] font-bold text-slate-400 uppercase">Attend</p>
+                                            <p className="text-xs font-black text-slate-900 dark:text-white mt-0.5">{attendance ?? 0}%</p>
+                                        </div>
+                                        <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl py-1.5 px-1">
+                                            <p className="text-[9px] font-bold text-slate-400 uppercase">Score</p>
+                                            <p className="text-xs font-black text-amber-600 dark:text-amber-400 mt-0.5">{(score ?? 0).toFixed(1)} ★</p>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-2 pt-0.5">
+                                        <button
+                                            onClick={() => openSingleMentorModal(student)}
+                                            className="min-h-[38px] justify-center inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 rounded-xl transition-all cursor-pointer"
+                                        >
+                                            <Lightbulb className="w-3.5 h-3.5 text-amber-600" />
+                                            <span>+ Guidance</span>
+                                        </button>
+                                        <button
+                                            onClick={() => handleRemoveStudent(student)}
+                                            disabled={removingStudentId === student.id}
+                                            className="min-h-[38px] justify-center inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-rose-500 bg-rose-50 dark:bg-rose-900/20 hover:bg-rose-100 rounded-xl transition-all disabled:opacity-50 cursor-pointer"
+                                        >
+                                            {removingStudentId === student.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                                            <span>Remove</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })
+                    )}
+                </div>
+
+                {/* Desktop Table View */}
+                <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800">
@@ -675,22 +783,22 @@ export default function StudentsTab({
                         </tbody>
                     </table>
                 </div>
-                <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/30 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center rounded-b-xl">
+                <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-50 dark:bg-slate-800/30 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-center gap-2.5 rounded-b-xl">
                     <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
                         Showing {paginatedStudents.length > 0 ? (currentPage - 1) * PAGE_SIZE + 1 : 0} - {Math.min(currentPage * PAGE_SIZE, students.length)} of {students.length} students
                     </p>
-                    <div className="flex gap-2">
+                    <div className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
                         <button 
                             onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
                             disabled={currentPage === 1}
-                            className="px-3 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 shadow-sm cursor-pointer"
+                            className="min-h-[38px] px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 shadow-sm cursor-pointer"
                         >
                             Previous
                         </button>
                         <button 
                             onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
                             disabled={currentPage === totalPages || totalPages === 0}
-                            className="px-3 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 shadow-sm cursor-pointer"
+                            className="min-h-[38px] px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-50 shadow-sm cursor-pointer"
                         >
                             Next
                         </button>
@@ -700,26 +808,26 @@ export default function StudentsTab({
 
             {/* Temporary Session overrides (Makeup Classes) Section */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden mt-6">
-                <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center flex-wrap gap-4">
+                <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center flex-wrap gap-3 sm:gap-4">
                     <div>
-                        <h4 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                            <Calendar className="w-5 h-5 text-emerald-600" />
-                            Temporary Session Allocations / Makeups
+                        <h4 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            <Calendar className="w-5 h-5 text-emerald-600 shrink-0" />
+                            <span>Temporary Makeups</span>
                         </h4>
-                        <p className="text-xs text-slate-500 mt-1">Students assigned to this classroom for a single class date (e.g. makeup sessions).</p>
+                        <p className="text-xs text-slate-500 mt-0.5">Students assigned for a single class date (makeup sessions).</p>
                     </div>
-                    <div className="flex items-center gap-3 flex-wrap">
-                        <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
+                    <div className="flex items-center gap-2 sm:gap-3 flex-wrap w-full sm:w-auto">
+                        <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex-1 sm:flex-initial">
                             <button
                                 type="button"
                                 onClick={() => setMakeupViewTab('active')}
-                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                className={`flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                                     makeupViewTab === 'active'
                                         ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-xs'
                                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                 }`}
                             >
-                                <span>Today &amp; Upcoming</span>
+                                <span>Upcoming</span>
                                 <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
                                     makeupViewTab === 'active'
                                         ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
@@ -731,13 +839,13 @@ export default function StudentsTab({
                             <button
                                 type="button"
                                 onClick={() => setMakeupViewTab('history')}
-                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                className={`flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                                     makeupViewTab === 'history'
                                         ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
                                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                 }`}
                             >
-                                <span>Past History</span>
+                                <span>History</span>
                                 <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
                                     makeupViewTab === 'history'
                                         ? 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
@@ -749,14 +857,100 @@ export default function StudentsTab({
                         </div>
                         <button
                             onClick={openMakeupModal}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-950/20 dark:text-emerald-400 dark:hover:bg-emerald-950/40 font-bold text-xs transition-colors cursor-pointer"
+                            className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-950/20 dark:text-emerald-400 dark:hover:bg-emerald-950/40 font-bold text-xs transition-colors cursor-pointer shrink-0"
                         >
                             <Plus className="w-3.5 h-3.5" />
-                            Add Makeup
+                            <span>Add Makeup</span>
                         </button>
                     </div>
                 </div>
-                <div className="overflow-x-auto">
+
+                {/* Mobile Makeup Cards View */}
+                <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800/60">
+                    {visibleSessionOverrides.length === 0 ? (
+                        <div className="p-8 text-center bg-slate-50/50 dark:bg-slate-800/20">
+                            <p className="text-slate-500 dark:text-slate-400 text-xs font-medium">
+                                {makeupViewTab === 'active'
+                                    ? 'No makeup students scheduled for today or upcoming dates.'
+                                    : 'No past makeup history recorded for this class yet.'}
+                            </p>
+                            {makeupViewTab === 'active' && pastOverrides.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setMakeupViewTab('history')}
+                                    className="mt-2 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                                >
+                                    View {pastOverrides.length} past record{pastOverrides.length > 1 ? 's' : ''}
+                                </button>
+                            )}
+                        </div>
+                    ) : (
+                        visibleSessionOverrides.map(override => {
+                            const bookingStatus = (override.booking_status || '').toLowerCase();
+                            const isInactive = bookingStatus === 'cancelled' || bookingStatus === 'expired' || bookingStatus === 'forfeited';
+                            const isToday = !isInactive && override.override_date === todayLocalStr;
+                            const isUpcoming = !isInactive && override.override_date > todayLocalStr;
+                            return (
+                                <div key={override.id} className={`p-3.5 space-y-2.5 ${isToday ? 'bg-emerald-50/50 dark:bg-emerald-950/20' : isInactive ? 'opacity-65' : ''}`}>
+                                    <div className="flex items-center gap-2.5">
+                                        <div className="w-9 h-9 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden border border-slate-200 dark:border-slate-600 flex items-center justify-center shrink-0">
+                                            {override.users?.profile_pic_url ? (
+                                                <img alt={override.users?.name} className="w-full h-full object-cover" src={override.users?.profile_pic_url} loading="lazy" />
+                                            ) : (
+                                                <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{override.users?.name?.charAt(0) || 'U'}</span>
+                                            )}
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className="text-sm font-bold text-slate-900 dark:text-white truncate">{override.users?.name || 'Unknown'}</span>
+                                                <span className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300">MAKEUP</span>
+                                                {isToday && <span className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">TODAY</span>}
+                                                {isUpcoming && <span className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300">UPCOMING</span>}
+                                            </div>
+                                            <p className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-0.5">
+                                                {formatLocalDate(override.override_date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 rounded-xl p-2.5">
+                                        {override.missed_session_date && (
+                                            <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 block mb-0.5">
+                                                Makeup for: {formatLocalDate(override.missed_session_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                            </span>
+                                        )}
+                                        <span className="italic">
+                                            {(override.reason || '').replace(/\[MissedDate:\d{4}-\d{2}-\d{2}\]\s*/g, '').trim() || 'Temporary makeup attendance'}
+                                        </span>
+                                    </div>
+                                    {bookingStatus !== 'completed' && (
+                                        <div className="grid grid-cols-2 gap-2">
+                                            {!isInactive && (
+                                                <button
+                                                    onClick={() => openRescheduleModal(override)}
+                                                    className="min-h-[38px] justify-center inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/20 rounded-xl cursor-pointer"
+                                                >
+                                                    <Calendar className="w-3.5 h-3.5" />
+                                                    <span>Reschedule</span>
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={() => handleDeleteOverride(override.id)}
+                                                disabled={isDeletingOverrideId === override.id}
+                                                className={`${isInactive ? 'col-span-2' : ''} min-h-[38px] justify-center inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-rose-500 bg-rose-50 dark:bg-rose-900/20 rounded-xl disabled:opacity-50 cursor-pointer`}
+                                            >
+                                                {isDeletingOverrideId === override.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                                                <span>Remove</span>
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })
+                    )}
+                </div>
+
+                {/* Desktop Table View */}
+                <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800">

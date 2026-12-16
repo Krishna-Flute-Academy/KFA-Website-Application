@@ -116,7 +116,9 @@ export default function SettingsTab({
                                                 </div>
                                                 <button 
                                                     onClick={() => handleDeleteSchedule(slot.id)}
-                                                    className="p-2 text-slate-300 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded-lg transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
+                                                    className="min-h-[38px] min-w-[38px] flex items-center justify-center p-2 text-rose-500 md:text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded-xl transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100 cursor-pointer shrink-0"
+                                                    aria-label="Delete schedule slot"
+                                                    title="Delete schedule slot"
                                                 >
                                                     <Trash2 className="w-4 h-4" />
                                                 </button>
@@ -416,13 +418,13 @@ export default function SettingsTab({
                             {/* Status */}
                             <div className="space-y-1.5">
                                 <label className="block text-xs font-bold text-slate-505 uppercase tracking-wider px-1">Class Status</label>
-                                <div className="flex items-center gap-3">
+                                <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-3">
                                     {(['active', 'inactive', 'archived'] as const).map(s => (
                                         <button
                                             key={s}
                                             type="button"
                                             onClick={() => setMetadataForm((prev: any) => ({ ...prev, status: s }))}
-                                            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 text-xs font-bold uppercase tracking-wide transition-all cursor-pointer ${
+                                            className={`min-h-[42px] justify-center flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2.5 rounded-xl border-2 text-[11px] sm:text-xs font-bold uppercase tracking-wide transition-all cursor-pointer ${
                                                 metadataForm.status === s
                                                     ? s === 'active'
                                                         ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-450'
@@ -432,7 +434,7 @@ export default function SettingsTab({
                                                     : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:border-slate-300 dark:hover:border-slate-600'
                                             }`}
                                         >
-                                            <span className={`w-1.5 h-1.5 rounded-full ${
+                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                                 s === 'active' ? 'bg-emerald-500' : s === 'inactive' ? 'bg-amber-400' : 'bg-slate-400'
                                             }`} />
                                             {s}
@@ -456,7 +458,7 @@ export default function SettingsTab({
                             )}
 
                             {/* Action buttons */}
-                            <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                            <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
                                 <button
                                     type="button"
                                     onClick={() => setMetadataForm({
@@ -467,7 +469,7 @@ export default function SettingsTab({
                                         start_time: classroom?.start_time ? classroom.start_time.slice(0, 5) : '10:00',
                                         end_time: classroom?.end_time ? classroom.end_time.slice(0, 5) : '11:00',
                                     })}
-                                    className="text-sm font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors cursor-pointer"
+                                    className="w-full sm:w-auto min-h-[42px] py-2 text-sm font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors cursor-pointer text-center"
                                 >
                                     Reset changes
                                 </button>
@@ -475,7 +477,7 @@ export default function SettingsTab({
                                     type="button"
                                     onClick={handleSaveMetadata}
                                     disabled={isSavingMetadata}
-                                    className="flex items-center gap-2 px-6 py-2.5 bg-[#ecb613] hover:bg-[#ecb613]/90 text-slate-900 font-bold text-sm rounded-xl shadow-md shadow-[#ecb613]/20 transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                                    className="w-full sm:w-auto min-h-[44px] justify-center flex items-center gap-2 px-6 py-2.5 bg-[#ecb613] hover:bg-[#ecb613]/90 text-slate-900 font-bold text-sm rounded-xl shadow-md shadow-[#ecb613]/20 transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                                 >
                                     {isSavingMetadata
                                         ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving…</>

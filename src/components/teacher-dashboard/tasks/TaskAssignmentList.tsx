@@ -20,6 +20,8 @@ interface TaskAssignmentListProps {
     onNavigateToRevisionQueue?: (taskTitle?: string) => void;
     searchQuery: string;
     onSearchChange?: (query: string) => void;
+    onClearSearch?: () => void;
+    viewModeSwitcher?: React.ReactNode;
 }
 
 export default function TaskAssignmentList({
@@ -31,7 +33,8 @@ export default function TaskAssignmentList({
     onReviewSubmission,
     onNavigateToRevisionQueue,
     searchQuery,
-    onSearchChange
+    onClearSearch,
+    viewModeSwitcher
 }: TaskAssignmentListProps) {
     const [selectedFilterClassroomId, setSelectedFilterClassroomId] = useState<string>('all');
     const [activeStatusFilter, setActiveStatusFilter] = useState<'all' | 'active' | 'completed' | 'draft'>('all');
@@ -74,6 +77,7 @@ export default function TaskAssignmentList({
             const query = searchQuery.toLowerCase().trim();
             list = list.filter(b => 
                 b.taskTitle.toLowerCase().includes(query) ||
+                (b.taskDescription && b.taskDescription.toLowerCase().includes(query)) ||
                 (b.classroomName && b.classroomName.toLowerCase().includes(query)) ||
                 (b.inventoryRefTitle && b.inventoryRefTitle.toLowerCase().includes(query)) ||
                 (b.submissions && b.submissions.some(s => s.student_name && s.student_name.toLowerCase().includes(query)))
@@ -86,40 +90,20 @@ export default function TaskAssignmentList({
 
     return (
         <div className="space-y-4">
-            {/* Filter Controls Bar */}
-            <div className="space-y-3 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs">
-                {/* Search Bar */}
-                <div className="relative w-full">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                        type="text"
-                        placeholder="Search student, assignment or task..."
-                        value={searchQuery}
-                        onChange={(e) => onSearchChange?.(e.target.value)}
-                        className="w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#ecb613] transition-all"
-                    />
-                    {searchQuery && (
-                        <button
-                            type="button"
-                            onClick={() => onSearchChange?.('')}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
-                        >
-                            Clear
-                        </button>
-                    )}
-                </div>
+            {/* Compact Unified Filter Controls Bar */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-xs">
+                <div className="flex items-center gap-2 flex-wrap">
+                    {viewModeSwitcher}
 
-                {/* Status Tabs and Classroom Filter */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1 border-t border-slate-100 dark:border-slate-800/80">
                     {/* Status Tabs */}
-                    <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl overflow-x-auto scrollbar-none">
+                    <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl overflow-x-auto scrollbar-none">
                         <button
                             type="button"
                             onClick={() => setActiveStatusFilter('all')}
-                            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 ${
+                            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
                                 activeStatusFilter === 'all'
                                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                             }`}
                         >
                             All ({batches.length})
@@ -127,10 +111,10 @@ export default function TaskAssignmentList({
                         <button
                             type="button"
                             onClick={() => setActiveStatusFilter('active')}
-                            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 ${
+                            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
                                 activeStatusFilter === 'active'
                                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                             }`}
                         >
                             Active ({batches.filter(b => !b.isDraft && (b.approvedCount < b.totalCount || b.totalCount === 0)).length})
@@ -138,10 +122,10 @@ export default function TaskAssignmentList({
                         <button
                             type="button"
                             onClick={() => setActiveStatusFilter('completed')}
-                            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 ${
+                            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
                                 activeStatusFilter === 'completed'
                                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                             }`}
                         >
                             Completed ({batches.filter(b => !b.isDraft && b.totalCount > 0 && b.approvedCount === b.totalCount).length})
@@ -149,30 +133,30 @@ export default function TaskAssignmentList({
                         <button
                             type="button"
                             onClick={() => setActiveStatusFilter('draft')}
-                            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 ${
+                            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
                                 activeStatusFilter === 'draft'
                                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                             }`}
                         >
                             Drafts ({batches.filter(b => b.isDraft).length})
                         </button>
                     </div>
+                </div>
 
-                    {/* Classroom Filter */}
-                    <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-xs font-bold text-slate-400 hidden sm:inline">Classroom:</span>
-                        <select
-                            value={selectedFilterClassroomId}
-                            onChange={(e) => setSelectedFilterClassroomId(e.target.value)}
-                            className="min-h-[38px] px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#ecb613]"
-                        >
-                            <option value="all">All Classrooms ({batches.length})</option>
-                            {activeAssignmentClassrooms.map(c => (
-                                <option key={c.id} value={c.id}>{c.name} ({c.count})</option>
-                            ))}
-                        </select>
-                    </div>
+                {/* Classroom Filter */}
+                <div className="flex items-center justify-end gap-2 shrink-0">
+                    <select
+                        value={selectedFilterClassroomId}
+                        onChange={(e) => setSelectedFilterClassroomId(e.target.value)}
+                        aria-label="Filter assignments by classroom"
+                        className="min-h-[38px] px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-[#ecb613]"
+                    >
+                        <option value="all">All Classrooms ({batches.length})</option>
+                        {activeAssignmentClassrooms.map(c => (
+                            <option key={c.id} value={c.id}>{c.name} ({c.count})</option>
+                        ))}
+                    </select>
                 </div>
             </div>
 
@@ -390,8 +374,31 @@ export default function TaskAssignmentList({
                     })}
                 </div>
             ) : (
-                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-12 text-center text-slate-500">
-                    No task assignments found for the selected filters.
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-10 sm:p-12 text-center shadow-xs flex flex-col items-center justify-center">
+                    <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 mb-3">
+                        <Search className="w-7 h-7" />
+                    </div>
+                    <h3 className="text-base font-black text-slate-900 dark:text-white">
+                        {searchQuery.trim() !== ''
+                            ? `No assignments match "${searchQuery.trim()}"`
+                            : 'No task assignments found'}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                        Try adjusting the status or classroom filter, or clearing your search.
+                    </p>
+                    {(searchQuery.trim() !== '' || selectedFilterClassroomId !== 'all' || activeStatusFilter !== 'all') && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSelectedFilterClassroomId('all');
+                                setActiveStatusFilter('all');
+                                onClearSearch?.();
+                            }}
+                            className="mt-4 px-4 py-2 rounded-xl bg-[#ecb613] hover:bg-[#ecb613]/90 text-slate-900 text-xs font-black transition-all cursor-pointer"
+                        >
+                            Reset Filters
+                        </button>
+                    )}
                 </div>
             )}
 

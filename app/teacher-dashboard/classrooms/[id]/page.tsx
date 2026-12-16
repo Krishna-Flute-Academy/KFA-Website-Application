@@ -5919,14 +5919,14 @@ export default function ClassroomDashboardPage({
 
             <main className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
                 {isMeetingView ? (
-                    <header className="sticky top-0 z-40 bg-white/80 dark:bg-slate-905/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between px-8 py-4 gap-4 flex-shrink-0 shadow-sm">
-                        <div className="flex items-center gap-3 text-left">
-                            <button onClick={onMinimizeSession || onEndSession} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer animate-in fade-in" title="Minimize and go back to dashboard">
+                    <header className="sticky top-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between px-3.5 sm:px-6 md:px-8 py-3 sm:py-4 gap-3 flex-shrink-0 shadow-sm">
+                        <div className="flex items-center gap-2.5 sm:gap-3 text-left min-w-0">
+                            <button onClick={onMinimizeSession || onEndSession} className="p-2 -ml-1 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0" title="Minimize and go back to dashboard" aria-label="Minimize session">
                                 <ArrowLeft size={18} />
                             </button>
-                            <div className="text-left">
+                            <div className="text-left min-w-0 flex-1">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-xs font-bold text-slate-455 dark:text-slate-500 uppercase tracking-widest text-left">Active Class Session</span>
+                                    <span className="text-[10px] sm:text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">Active Session</span>
                                     {sessionType === 'online' ? (
                                         <div className="flex items-center gap-1.5 bg-blue-500/10 border border-blue-500/30 px-2 py-0.5 rounded-full">
                                             <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
@@ -5939,148 +5939,194 @@ export default function ClassroomDashboardPage({
                                         </div>
                                     )}
                                 </div>
-                                <h2 className="text-xl font-extrabold text-slate-905 dark:text-white mt-0.5 text-left">{classroom?.name || 'Classroom'}</h2>
+                                <h2 className="text-base sm:text-xl font-extrabold text-slate-900 dark:text-white mt-0.5 truncate">{classroom?.name || 'Classroom'}</h2>
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-4">
+                        <div className="flex items-center justify-between md:justify-end gap-2 sm:gap-3 flex-wrap">
                             {secondsElapsed > 3600 && (
-                                <div className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 rounded-xl text-xs font-bold animate-pulse">
+                                <div className="w-full md:w-auto flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 rounded-xl text-[11px] font-bold animate-pulse">
                                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                                    <span>Class duration exceeded — please end manually</span>
+                                    <span>Duration exceeded — end manually</span>
                                 </div>
                             )}
-                            <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800">
-                                <Clock className="w-4 h-4 text-[#ecb613] animate-spin" style={{ animationDuration: '6s' }} />
+                            <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 px-3 sm:px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 min-h-[40px]">
+                                <Clock className="w-4 h-4 text-[#ecb613] animate-spin shrink-0" style={{ animationDuration: '6s' }} />
                                 <div className="text-xs text-left">
-                                    <span className="text-slate-400 font-semibold mr-1">Session Duration:</span>
-                                    <span className="font-mono font-bold text-slate-905 dark:text-slate-100">{formatDuration(secondsElapsed)}</span>
+                                    <span className="hidden sm:inline text-slate-400 font-semibold mr-1">Duration:</span>
+                                    <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{formatDuration(secondsElapsed)}</span>
                                 </div>
                             </div>
                             <button
                                 disabled={isEndingSession}
                                 onClick={effectiveEndSession}
-                                className="px-5 py-2.5 bg-red-500 hover:bg-red-655 text-white text-xs font-bold rounded-xl transition-all flex items-center gap-2 shadow-lg shadow-red-200 dark:shadow-none hover:scale-[1.02] active:scale-98 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="flex-1 sm:flex-initial justify-center min-h-[40px] px-4 sm:px-5 py-2 bg-red-500 hover:bg-red-600 text-white text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
                             >
                                 {isEndingSession ? <Loader2 className="w-3.5 h-3.5 animate-spin text-white" /> : <LogOut size={14} />}
-                                {isEndingSession ? 'Ending...' : 'End Active Class'}
+                                {isEndingSession ? 'Ending...' : 'End Class'}
                             </button>
                         </div>
                     </header>
                 ) : (
-                    <header className="flex justify-between items-center px-8 h-16 w-full max-w-full mx-auto bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30">
-                        <div className="flex items-center gap-4">
-                            <Link href="/teacher-dashboard/classrooms" className="text-slate-405 hover:text-slate-905 dark:hover:text-white transition-colors">
-                                <ArrowLeft className="w-5 h-5" />
-                            </Link>
-                            <h2 className="text-xl font-bold text-[#ecb613] dark:text-[#ecb613]">{classroom?.name || 'Classroom'}</h2>
-                            <span className="px-2 py-1 bg-[#ecb613]/10 text-[#ecb613] dark:bg-[#ecb613]/20 dark:text-[#ecb613] text-[10px] font-bold rounded uppercase tracking-wider select-none">{classroom?.status || 'Active'}</span>
-                            {classroom?.type === 'temporary' && (
-                                <span className="px-2 py-1 bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 text-[10px] font-bold rounded uppercase tracking-wider select-none">
-                                    Special Session {classroom.purpose ? `• ${classroom.purpose.replace('_', ' ')}` : ''}
-                                </span>
-                            )}
-                            {classroom?.type === 'temporary' && classroom.class_date && (
-                                <span className="hidden sm:flex px-2.5 py-1 bg-amber-50 dark:bg-amber-955/20 text-amber-600 dark:text-amber-400 text-xs font-bold rounded items-center gap-1.5 border border-amber-200/50 dark:border-amber-900/30">
-                                    <Calendar className="w-3.5 h-3.5" />
-                                    {formatLocalDate(classroom.class_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                                    {classroom.start_time && ` (${formatTime12hr(classroom.start_time.slice(0,5))} – ${formatTime12hr(classroom.end_time?.slice(0,5) || '')})`}
-                                </span>
-                            )}
-                            {classroom?.type === 'permanent' && schedules.length > 0 && (
-                                <span className="hidden sm:flex px-2.5 py-1 bg-blue-50 dark:bg-blue-955/20 text-blue-600 dark:text-blue-400 text-xs font-bold rounded items-center gap-1.5 border border-blue-200/50 dark:border-blue-900/30">
-                                    <Calendar className="w-3.5 h-3.5" />
-                                    {schedules.map(s => `${DAY_NAMES[s.day_of_week].slice(0,3)} at ${formatTime12hr(s.start_time.slice(0,5))}`).join(', ')}
-                                </span>
-                            )}
-                            {classroom?.teacher_name && (
-                                <span className="hidden md:flex px-2.5 py-1 bg-emerald-50 dark:bg-emerald-955/20 text-emerald-600 dark:text-emerald-450 text-xs font-bold rounded items-center gap-1.5 border border-emerald-200/50 dark:border-emerald-900/30">
-                                    <User className="w-3.5 h-3.5" />
-                                    Instructor: {classroom.teacher_name}
-                                </span>
-                            )}
-                        </div>
-                        <div className="flex items-center gap-6">
-                            <div className="relative hidden md:block">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
-                                <input 
-                                    className="pl-10 pr-4 py-1.5 bg-slate-100 dark:bg-slate-800 border-none rounded-full text-sm w-64 focus:ring-2 focus:ring-[#ecb613] outline-none transition-all placeholder:text-slate-400 text-slate-800 dark:text-slate-100" 
-                                    placeholder="Search students, tasks..." 
-                                    type="text" 
-                                />
-                            </div>
-                            <div className="flex items-center gap-4">
-                                <button className="text-slate-500 hover:text-[#ecb613] transition-colors cursor-pointer">
-                                    <Bell className="w-5 h-5" />
+                    <header className="sticky top-0 z-30 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+                        <div className="flex justify-between items-center px-3 sm:px-6 md:px-8 min-h-[56px] sm:h-16 gap-2 sm:gap-4">
+                            <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+                                <button
+                                    type="button"
+                                    onClick={() => window.dispatchEvent(new CustomEvent('kfa-toggle-sidebar'))}
+                                    className="md:hidden p-2 -ml-1 rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+                                    aria-label="Toggle Menu"
+                                >
+                                    <span className="material-symbols-outlined text-2xl select-none">menu</span>
                                 </button>
-                                <button className="text-slate-500 hover:text-[#ecb613] transition-colors cursor-pointer">
-                                    <HelpCircle className="w-5 h-5" />
-                                </button>
+                                <Link
+                                    href="/teacher-dashboard/classrooms"
+                                    className="p-1.5 rounded-xl text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+                                    aria-label="Back to Classrooms"
+                                >
+                                    <ArrowLeft className="w-5 h-5" />
+                                </Link>
+                                <h2 className="text-base sm:text-xl font-black text-[#ecb613] truncate min-w-0">
+                                    {classroom?.name || 'Classroom'}
+                                </h2>
+                                <span className="px-2 py-0.5 bg-[#ecb613]/15 text-[#b45309] dark:text-[#ecb613] text-[10px] font-black rounded-md uppercase tracking-wider select-none shrink-0">
+                                    {classroom?.status || 'Active'}
+                                </span>
+                                {classroom?.type === 'temporary' && (
+                                    <span className="hidden sm:inline-flex px-2 py-0.5 bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 text-[10px] font-bold rounded-md uppercase tracking-wider select-none shrink-0">
+                                        Special Session {classroom.purpose ? `• ${classroom.purpose.replace('_', ' ')}` : ''}
+                                    </span>
+                                )}
+                                {classroom?.type === 'temporary' && classroom.class_date && (
+                                    <span className="hidden lg:flex px-2.5 py-1 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 text-xs font-bold rounded-lg items-center gap-1.5 border border-amber-200/60 dark:border-amber-900/30 shrink-0">
+                                        <Calendar className="w-3.5 h-3.5" />
+                                        {formatLocalDate(classroom.class_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                        {classroom.start_time && ` (${formatTime12hr(classroom.start_time.slice(0,5))} – ${formatTime12hr(classroom.end_time?.slice(0,5) || '')})`}
+                                    </span>
+                                )}
+                                {classroom?.type === 'permanent' && schedules.length > 0 && (
+                                    <span className="hidden lg:flex px-2.5 py-1 bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 text-xs font-bold rounded-lg items-center gap-1.5 border border-blue-200/60 dark:border-blue-900/30 shrink-0">
+                                        <Calendar className="w-3.5 h-3.5" />
+                                        {schedules.map(s => `${DAY_NAMES[s.day_of_week].slice(0,3)} at ${formatTime12hr(s.start_time.slice(0,5))}`).join(', ')}
+                                    </span>
+                                )}
+                                {classroom?.teacher_name && (
+                                    <span className="hidden xl:flex px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 text-xs font-bold rounded-lg items-center gap-1.5 border border-emerald-200/60 dark:border-emerald-900/30 shrink-0">
+                                        <User className="w-3.5 h-3.5" />
+                                        {classroom.teacher_name}
+                                    </span>
+                                )}
                             </div>
                         </div>
+
+                        {/* Compact Mobile/Tablet Info Strip (schedule + instructor visible on small screens) */}
+                        {(schedules.length > 0 || classroom?.class_date || classroom?.teacher_name) && (
+                            <div className="flex lg:hidden items-center gap-1.5 px-3 sm:px-6 pb-2.5 overflow-x-auto scrollbar-none whitespace-nowrap">
+                                {classroom?.type === 'temporary' && (
+                                    <span className="inline-flex items-center px-2 py-0.5 bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 text-[10px] font-bold rounded-md uppercase shrink-0">
+                                        Special Session
+                                    </span>
+                                )}
+                                {classroom?.type === 'temporary' && classroom.class_date && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 text-[11px] font-bold rounded-md border border-amber-200/60 dark:border-amber-900/30 shrink-0">
+                                        <Calendar className="w-3 h-3" />
+                                        {formatLocalDate(classroom.class_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                                        {classroom.start_time && ` · ${formatTime12hr(classroom.start_time.slice(0,5))}`}
+                                    </span>
+                                )}
+                                {classroom?.type === 'permanent' && schedules.length > 0 && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 text-[11px] font-bold rounded-md border border-blue-200/60 dark:border-blue-900/30 shrink-0">
+                                        <Calendar className="w-3 h-3" />
+                                        {schedules.map(s => `${DAY_NAMES[s.day_of_week].slice(0,3)} ${formatTime12hr(s.start_time.slice(0,5))}`).join(', ')}
+                                    </span>
+                                )}
+                                {classroom?.teacher_name && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold rounded-md border border-emerald-200/60 dark:border-emerald-900/30 shrink-0">
+                                        <User className="w-3 h-3" />
+                                        {classroom.teacher_name}
+                                    </span>
+                                )}
+                            </div>
+                        )}
                     </header>
                 )}
 
-                <div className="p-4 sm:p-6 md:p-8 w-full flex-1 overflow-y-auto custom-scrollbar">
+                <div className="p-3 sm:p-6 md:p-8 w-full flex-1 overflow-y-auto custom-scrollbar">
                     {classroom?.is_live && !isMeetingView && (
-                        <div className="mb-6 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border-l-4 border-[#ecb613] p-4 rounded-r-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm animate-in fade-in">
+                        <div className="mb-4 sm:mb-6 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border-l-4 border-[#ecb613] p-3.5 sm:p-4 rounded-r-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 shadow-sm animate-in fade-in">
                             <div className="flex items-center gap-3">
-                                <span className="relative flex h-3 w-3">
+                                <span className="relative flex h-3 w-3 shrink-0">
                                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                                     <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
                                 </span>
                                 <div>
                                     <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
-                                        Class Session is Currently Live
+                                        Class Session is Live
                                         {classroom?.live_session_started_at && (
-                                            <span className="text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md">
-                                                • Started {new Date(classroom.live_session_started_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}
+                                            <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md">
+                                                • {new Date(classroom.live_session_started_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}
                                             </span>
                                         )}
                                     </h4>
                                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                                        Students can currently see the live banner and meeting access link.
+                                        Students can currently see the live banner and join link.
                                     </p>
                                 </div>
                             </div>
-                            <div className="flex items-center gap-2.5 w-full sm:w-auto">
+                            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
                                 <Link
                                     href={`/teacher-dashboard/classrooms/${classroomId}/meeting`}
-                                    className="flex-1 sm:flex-initial px-4 py-2 bg-[#ecb613] hover:bg-amber-500 text-slate-950 text-xs font-extrabold rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
+                                    className="min-h-[40px] px-3.5 py-2 bg-[#ecb613] hover:bg-amber-500 text-slate-950 text-xs font-extrabold rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
                                 >
                                     <Video className="w-3.5 h-3.5" />
-                                    Join Live View
+                                    Join Live
                                 </Link>
                                 <button
                                     disabled={isEndingSession}
                                     onClick={effectiveEndSession}
-                                    className={`flex-1 sm:flex-initial px-4 py-2 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                                    className={`min-h-[40px] px-3.5 py-2 text-white text-xs font-bold rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                                         confirmEndSession
                                             ? 'bg-amber-600 hover:bg-amber-700 animate-pulse'
                                             : 'bg-rose-500 hover:bg-rose-600'
                                     }`}
                                 >
                                     {isEndingSession ? <Loader2 className="w-3.5 h-3.5 animate-spin text-white" /> : <LogOut size={14} />}
-                                    {isEndingSession ? 'Ending...' : confirmEndSession ? 'Confirm End?' : 'End Class'}
+                                    {isEndingSession ? 'Ending...' : confirmEndSession ? 'Confirm?' : 'End Class'}
                                 </button>
                             </div>
                         </div>
                     )}
-                    {/* Row-wise Tabs */}
-                    <div className="flex items-center gap-1 sm:gap-2 border-b border-slate-200 dark:border-slate-800 mb-6 sm:mb-8 overflow-x-auto scrollbar-none whitespace-nowrap snap-x pb-1">
-                        {['Overview', 'Curriculum', 'Students', 'Assignments', 'Attendance', 'Class Logs', 'Chat', 'Settings'].map((tab) => (
-                            <button 
-                                key={tab}
-                                onClick={() => setActiveTab(tab)}
-                                className={`px-3 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-extrabold transition-all border-b-2 cursor-pointer shrink-0 snap-start select-none ${
-                                    activeTab === tab 
-                                        ? 'text-[#ecb613] dark:text-[#ecb613] border-[#ecb613] dark:border-[#ecb613] bg-amber-500/10 dark:bg-amber-500/15 rounded-t-xl' 
-                                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border-transparent hover:bg-slate-100 dark:hover:bg-slate-800/50 rounded-t-xl'
-                                }`}
-                            >
-                                {tab}
-                            </button>
-                        ))}
+                    {/* Mobile-App Style Pill Section Navigation Bar */}
+                    <div className="mb-4 sm:mb-6 bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-x-auto scrollbar-none whitespace-nowrap snap-x">
+                        <div className="flex items-center gap-1">
+                            {[
+                                { id: 'Overview', label: 'Overview', icon: 'dashboard' },
+                                { id: 'Curriculum', label: 'Curriculum', icon: 'menu_book' },
+                                { id: 'Students', label: 'Students', icon: 'groups' },
+                                { id: 'Assignments', label: 'Tasks', icon: 'assignment' },
+                                { id: 'Attendance', label: 'Attendance', icon: 'fact_check' },
+                                { id: 'Class Logs', label: 'Logs', icon: 'history' },
+                                { id: 'Chat', label: 'Chat', icon: 'forum' },
+                                { id: 'Settings', label: 'Settings', icon: 'settings' },
+                            ].map((tab) => {
+                                const isActive = activeTab === tab.id;
+                                return (
+                                    <button 
+                                        key={tab.id}
+                                        type="button"
+                                        onClick={() => setActiveTab(tab.id)}
+                                        className={`min-h-[40px] px-3 sm:px-4 py-2 text-xs sm:text-sm font-extrabold transition-all cursor-pointer shrink-0 snap-start select-none rounded-xl flex items-center gap-1.5 ${
+                                            isActive
+                                                ? 'bg-[#ecb613] text-slate-900 shadow-xs'
+                                                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                                        }`}
+                                    >
+                                        <span className="material-symbols-outlined text-[18px] leading-none">{tab.icon}</span>
+                                        <span>{tab.label}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
                     </div>
 
                     {/* Dynamic Tab Views */}

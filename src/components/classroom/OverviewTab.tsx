@@ -372,45 +372,45 @@ export default function OverviewTab({
     };
 
     return (
-        <div className="flex flex-col gap-6 text-left">
+        <div className="flex flex-col gap-4 sm:gap-6 text-left">
             {!isMeetingView && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-2">
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-4 mb-1 sm:mb-2">
                     {/* Stat 1: Active Enrollment */}
-                    <div className="bg-white dark:bg-slate-900/50 backdrop-blur-xl p-6 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between shadow-sm relative overflow-hidden group hover:shadow-md transition-all duration-300">
+                    <div className="bg-white dark:bg-slate-900/50 backdrop-blur-xl p-3.5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shadow-sm relative overflow-hidden group hover:shadow-md transition-all duration-300">
                         <div className="absolute -right-4 -bottom-4 w-24 h-24 bg-violet-500/5 rounded-full blur-2xl group-hover:scale-125 transition-transform duration-500"></div>
-                        <div className="space-y-1.5 text-left relative z-10">
-                            <span className="text-2xl font-black text-slate-900 dark:text-white">{students.length}</span>
-                            <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Enrolled Students</p>
-                            <p className="text-[10px] text-slate-400 font-semibold">Active members of this class</p>
+                        <div className="space-y-0.5 sm:space-y-1.5 text-left relative z-10 min-w-0">
+                            <span className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">{students.length}</span>
+                            <p className="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 truncate">Students</p>
+                            <p className="hidden sm:block text-[10px] text-slate-400 font-semibold">Active members of this class</p>
                         </div>
-                        <div className="w-12 h-12 rounded-xl bg-violet-500/10 flex items-center justify-center text-violet-500 shrink-0 relative z-10">
-                            <Users className="w-6 h-6" />
+                        <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-violet-500/10 flex items-center justify-center text-violet-500 shrink-0 relative z-10">
+                            <Users className="w-4 h-4 sm:w-6 sm:h-6" />
                         </div>
                     </div>
 
                     {/* Stat 2: Consistency Index */}
-                    <div className="bg-white dark:bg-slate-900/50 backdrop-blur-xl p-6 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between shadow-sm relative overflow-hidden group hover:shadow-md transition-all duration-300">
+                    <div className="bg-white dark:bg-slate-900/50 backdrop-blur-xl p-3.5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shadow-sm relative overflow-hidden group hover:shadow-md transition-all duration-300">
                         <div className="absolute -right-4 -bottom-4 w-24 h-24 bg-emerald-500/5 rounded-full blur-2xl group-hover:scale-125 transition-transform duration-500"></div>
-                        <div className="space-y-1.5 text-left relative z-10">
-                            <span className="text-2xl font-black text-slate-900 dark:text-white">{avgAttendance}%</span>
-                            <p className="text-xs font-bold text-slate-505 dark:text-slate-400">Average Attendance</p>
-                            <p className="text-[10px] text-slate-400 font-semibold">Consistent engagement rate</p>
+                        <div className="space-y-0.5 sm:space-y-1.5 text-left relative z-10 min-w-0">
+                            <span className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">{avgAttendance}%</span>
+                            <p className="text-[11px] sm:text-xs font-bold text-slate-505 dark:text-slate-400 truncate">Attendance</p>
+                            <p className="hidden sm:block text-[10px] text-slate-400 font-semibold">Consistent engagement rate</p>
                         </div>
-                        <div className="w-12 h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500 shrink-0 relative z-10">
-                            <TrendingUp className="w-6 h-6" />
+                        <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500 shrink-0 relative z-10">
+                            <TrendingUp className="w-4 h-4 sm:w-6 sm:h-6" />
                         </div>
                     </div>
 
                     {/* Stat 3: Weekly Sessions */}
-                    <div className="bg-white dark:bg-slate-900/50 backdrop-blur-xl p-6 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between shadow-sm relative overflow-hidden group hover:shadow-md transition-all duration-300">
+                    <div className="col-span-2 md:col-span-1 bg-white dark:bg-slate-900/50 backdrop-blur-xl p-3.5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shadow-sm relative overflow-hidden group hover:shadow-md transition-all duration-300">
                         <div className="absolute -right-4 -bottom-4 w-24 h-24 bg-amber-500/5 rounded-full blur-2xl group-hover:scale-125 transition-transform duration-500"></div>
-                        <div className="space-y-1.5 text-left relative z-10">
-                            <span className="text-2xl font-black text-slate-900 dark:text-white">{schedules.length} Session(s)</span>
-                            <p className="text-xs font-bold text-slate-505 dark:text-slate-400">Weekly Sessions</p>
-                            <p className="text-[10px] text-slate-400 font-semibold">Scheduled lesson slots</p>
+                        <div className="space-y-0.5 sm:space-y-1.5 text-left relative z-10 min-w-0">
+                            <span className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">{schedules.length} Session(s)</span>
+                            <p className="text-[11px] sm:text-xs font-bold text-slate-505 dark:text-slate-400">Weekly Sessions</p>
+                            <p className="hidden sm:block text-[10px] text-slate-400 font-semibold">Scheduled lesson slots</p>
                         </div>
-                        <div className="w-12 h-12 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500 shrink-0 relative z-10">
-                            <Clock className="w-6 h-6" />
+                        <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500 shrink-0 relative z-10">
+                            <Clock className="w-4 h-4 sm:w-6 sm:h-6" />
                         </div>
                     </div>
                 </div>
@@ -560,22 +560,110 @@ export default function OverviewTab({
                         </div>
                     </div>
 
-                    {/* Student Roster Table */}
+                    {/* Student Roster Table / Mobile Cards */}
                     <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
-                        <div className="p-4 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center flex-wrap gap-4">
+                        <div className="p-3.5 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center flex-wrap gap-3">
                             <h3 className="admin-section-title">Student Roster</h3>
-                            <div className="flex gap-3">
+                            <div className="flex gap-2">
                                 <button 
                                     onClick={openDirectoryModal}
-                                    className="admin-btn admin-btn-primary admin-btn-sm"
+                                    className="admin-btn admin-btn-primary admin-btn-sm min-h-[38px]"
                                     title="Add Student from Directory"
                                 >
                                     <UserPlus className="w-3.5 h-3.5 shrink-0" />
-                                    <span className="hidden sm:inline">Add from Directory</span>
+                                    <span>Add Student</span>
                                 </button>
                             </div>
                         </div>
-                        <div className="overflow-x-auto">
+
+                        {/* Mobile Card List View */}
+                        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                            {paginatedStudents.length === 0 ? (
+                                <div className="p-8 text-center bg-slate-50/50 dark:bg-slate-800/20">
+                                    <p className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-3">No students enrolled yet.</p>
+                                    <button
+                                        onClick={openDirectoryModal}
+                                        className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#ecb613] text-slate-900 rounded-xl text-xs font-bold hover:bg-[#ecb613]/90 transition-colors shadow-sm cursor-pointer"
+                                    >
+                                        <UserPlus className="w-4 h-4" /> Add from Directory
+                                    </button>
+                                </div>
+                            ) : (
+                                paginatedStudents.map(student => {
+                                    const realProgress = getRealStudentProgress(student.student_id, 0);
+                                    const submission = getStudentSubmissionRate(student.student_id, student.level || 'Level 1', student.mock_submission);
+                                    const attendance = getStudentAttendanceRate(student.student_id, student.mock_attendance);
+                                    const score = getStudentAvgScore(student.student_id, student.mock_score);
+
+                                    let calculatedStatus: 'Consistent' | 'Improving' | 'At Risk' = 'Consistent';
+                                    const hasLowAttendance = attendance !== null && attendance < 75;
+                                    const hasLowSubmissions = submission !== null && submission < 60;
+                                    const hasLowScore = score !== null && score < 5.0;
+                                    const isBorderlineAttendance = attendance !== null && attendance >= 75 && attendance < 85;
+                                    const isBorderlineSubmissions = submission !== null && submission >= 60 && submission < 75;
+                                    const isBorderlineScore = score !== null && score >= 5.0 && score < 7.0;
+                                    if (hasLowAttendance || hasLowSubmissions || hasLowScore) calculatedStatus = 'At Risk';
+                                    else if (isBorderlineAttendance || isBorderlineSubmissions || isBorderlineScore) calculatedStatus = 'Improving';
+
+                                    return (
+                                        <div key={student.id} className="p-3.5 space-y-3">
+                                            <div className="flex items-center justify-between gap-2.5">
+                                                <div className="flex items-center gap-2.5 min-w-0">
+                                                    <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center overflow-hidden border border-slate-200 dark:border-slate-600 shrink-0">
+                                                        {student.profile_pic_url ? (
+                                                            <img alt={student.name} className="w-full h-full object-cover" src={student.profile_pic_url} loading="lazy" />
+                                                        ) : (
+                                                            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{student.name.charAt(0)}</span>
+                                                        )}
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <Link href={`/teacher-dashboard/students/${student.student_id}`} className="text-sm font-extrabold text-slate-900 dark:text-white hover:text-[#ecb613] transition-colors truncate block">
+                                                            {student.name}
+                                                        </Link>
+                                                        <span className={`mt-0.5 px-2 py-0.5 text-[10px] font-bold rounded-full uppercase tracking-wide inline-block ${getStatusColor(calculatedStatus)}`}>
+                                                            {calculatedStatus}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    onClick={() => handleRemoveStudent(student)}
+                                                    disabled={removingStudentId === student.id}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-2 text-[11px] font-bold text-rose-500 bg-rose-50 dark:bg-rose-900/20 rounded-xl transition-all disabled:opacity-50 cursor-pointer shrink-0"
+                                                    title="Remove from this classroom"
+                                                >
+                                                    {removingStudentId === student.id
+                                                        ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                        : <Trash2 className="w-3.5 h-3.5" />}
+                                                    <span>Remove</span>
+                                                </button>
+                                            </div>
+
+                                            <div className="grid grid-cols-4 gap-1.5 text-center">
+                                                <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl py-1.5 px-1">
+                                                    <p className="text-[9px] font-bold text-slate-400 uppercase">Progress</p>
+                                                    <p className="text-xs font-black text-slate-900 dark:text-white mt-0.5">{realProgress}%</p>
+                                                </div>
+                                                <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl py-1.5 px-1">
+                                                    <p className="text-[9px] font-bold text-slate-400 uppercase">Tasks</p>
+                                                    <p className="text-xs font-black text-slate-900 dark:text-white mt-0.5">{submission ?? 0}%</p>
+                                                </div>
+                                                <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl py-1.5 px-1">
+                                                    <p className="text-[9px] font-bold text-slate-400 uppercase">Attend</p>
+                                                    <p className="text-xs font-black text-slate-900 dark:text-white mt-0.5">{attendance ?? 0}%</p>
+                                                </div>
+                                                <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl py-1.5 px-1">
+                                                    <p className="text-[9px] font-bold text-slate-400 uppercase">Score</p>
+                                                    <p className="text-xs font-black text-amber-600 dark:text-amber-400 mt-0.5">{(score ?? 0).toFixed(1)} ★</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })
+                            )}
+                        </div>
+
+                        {/* Desktop Table View */}
+                        <div className="hidden md:block overflow-x-auto">
                             <table className="w-full text-left border-collapse">
                                 <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-455 dark:text-slate-400 text-[10px] font-black uppercase tracking-widest">
                                     <tr>
@@ -694,22 +782,22 @@ export default function OverviewTab({
                                 </tbody>
                             </table>
                         </div>
-                        <div className="p-4 bg-slate-50 dark:bg-slate-800/30 border-t border-slate-205 dark:border-slate-800 flex justify-between items-center rounded-b-2xl">
+                        <div className="p-3.5 sm:p-4 bg-slate-50 dark:bg-slate-800/30 border-t border-slate-205 dark:border-slate-800 flex flex-col sm:flex-row justify-between items-center gap-2.5 rounded-b-2xl">
                             <span className="text-[10px] font-black text-slate-455 dark:text-slate-400 uppercase tracking-widest">
                                 Showing {paginatedStudents.length > 0 ? (currentPage - 1) * PAGE_SIZE + 1 : 0} - {Math.min(currentPage * PAGE_SIZE, students.length)} of {students.length} students
                             </span>
-                            <div className="flex gap-2">
+                            <div className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
                                 <button 
                                     onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
                                     disabled={currentPage === 1}
-                                    className="px-4 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm disabled:opacity-50 cursor-pointer animate-in fade-in"
+                                    className="min-h-[38px] px-4 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
                                 >
                                     Previous
                                 </button>
                                 <button 
                                     onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
                                     disabled={currentPage === totalPages || totalPages === 0}
-                                    className="px-4 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm disabled:opacity-50 cursor-pointer animate-in fade-in"
+                                    className="min-h-[38px] px-4 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
                                 >
                                     Next
                                 </button>
@@ -719,9 +807,9 @@ export default function OverviewTab({
                 </div>
 
                 {/* Right Column: Quick Actions, Schedules, and Announcements */}
-                <div className="col-span-12 lg:col-span-4 flex flex-col gap-6">
+                <div className="col-span-12 lg:col-span-4 flex flex-col gap-4 sm:gap-6">
                     {/* ── Meeting Details Section ── */}
-                    <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm text-left space-y-4">
+                    <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm text-left space-y-4">
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                                 <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-600 dark:text-blue-400">
@@ -837,7 +925,7 @@ export default function OverviewTab({
                                     <button
                                         type="button"
                                         onClick={() => handleCopyMeetingLink(meetingInfo.effectiveMeetingLink!)}
-                                        className="py-2 px-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer"
+                                        className="min-h-[40px] py-2 px-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer"
                                         title="Copy meeting link"
                                     >
                                         {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
@@ -848,7 +936,7 @@ export default function OverviewTab({
                                         href={meetingInfo.effectiveMeetingLink}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="py-2 px-2 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-all text-center"
+                                        className="min-h-[40px] py-2 px-2 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all text-center"
                                         title="Open meeting"
                                     >
                                         <ExternalLink className="w-3.5 h-3.5" />
@@ -859,7 +947,7 @@ export default function OverviewTab({
                                         type="button"
                                         disabled={isSavingLink}
                                         onClick={() => handleShareMeetingLink(meetingInfo.effectiveMeetingLink!)}
-                                        className="py-2 px-2 bg-[#ecb613]/15 hover:bg-[#ecb613]/30 text-amber-800 dark:text-[#ecb613] rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer"
+                                        className="min-h-[40px] py-2 px-2 bg-[#ecb613]/15 hover:bg-[#ecb613]/30 text-amber-800 dark:text-[#ecb613] rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer"
                                         title="Share with enrolled students"
                                     >
                                         <Share2 className="w-3.5 h-3.5" />

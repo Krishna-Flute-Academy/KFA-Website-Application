@@ -2,8 +2,8 @@
 
 import React, { useMemo } from 'react';
 import { 
-    Library, Plus, BookOpen, Paperclip, Mic, Trash2, Edit2, 
-    ChevronRight, Music, Play, Send 
+    Library, BookOpen, Paperclip, Mic, Trash2, 
+    Send, Search 
 } from 'lucide-react';
 import { TaskTemplateGroup, formatFileSize } from './types';
 import AutoLinkText from '../../../components/common/AutoLinkText';
@@ -13,13 +13,15 @@ interface TaskTemplateLibraryProps {
     onAssignFromTemplate: (template: TaskTemplateGroup) => void;
     onDeleteTemplate: (template: TaskTemplateGroup) => void;
     searchQuery: string;
+    onClearSearch?: () => void;
 }
 
 export default function TaskTemplateLibrary({
     templates,
     onAssignFromTemplate,
     onDeleteTemplate,
-    searchQuery
+    searchQuery,
+    onClearSearch
 }: TaskTemplateLibraryProps) {
     const filteredTemplates = useMemo(() => {
         if (!searchQuery.trim()) return templates;
@@ -157,8 +159,29 @@ export default function TaskTemplateLibrary({
                     })}
                 </div>
             ) : (
-                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-12 text-center text-slate-500">
-                    No task templates found.
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-10 sm:p-12 text-center shadow-xs flex flex-col items-center justify-center">
+                    <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 mb-3">
+                        <Search className="w-7 h-7" />
+                    </div>
+                    <h3 className="text-base font-black text-slate-900 dark:text-white">
+                        {searchQuery.trim() !== ''
+                            ? `No templates match "${searchQuery.trim()}"`
+                            : 'No task templates found'}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                        {searchQuery.trim() !== ''
+                            ? 'Try a different keyword or clear your search filter.'
+                            : 'Tasks you create will automatically appear here for easy reuse.'}
+                    </p>
+                    {searchQuery.trim() !== '' && onClearSearch && (
+                        <button
+                            type="button"
+                            onClick={onClearSearch}
+                            className="mt-4 px-4 py-2 rounded-xl bg-[#ecb613] hover:bg-[#ecb613]/90 text-slate-900 text-xs font-black transition-all cursor-pointer"
+                        >
+                            Clear Search
+                        </button>
+                    )}
                 </div>
             )}
         </div>

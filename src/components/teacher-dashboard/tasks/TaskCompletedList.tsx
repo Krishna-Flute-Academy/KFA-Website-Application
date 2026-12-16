@@ -12,13 +12,15 @@ interface TaskCompletedListProps {
     classrooms: Classroom[];
     onReview: (sub: TaskSubmission) => void;
     searchQuery: string;
+    onClearSearch?: () => void;
 }
 
 export default function TaskCompletedList({
     submissions,
     classrooms,
     onReview,
-    searchQuery
+    searchQuery,
+    onClearSearch
 }: TaskCompletedListProps) {
     const [selectedClassroomId, setSelectedClassroomId] = useState<string>('all');
     const [dateSort, setDateSort] = useState<'newest' | 'oldest'>('newest');
@@ -62,7 +64,9 @@ export default function TaskCompletedList({
             list = list.filter(s => 
                 s.student_name.toLowerCase().includes(query) ||
                 s.task_title.toLowerCase().includes(query) ||
+                (s.task_description && s.task_description.toLowerCase().includes(query)) ||
                 (s.classroom_name && s.classroom_name.toLowerCase().includes(query)) ||
+                (s.inventory_ref_title && s.inventory_ref_title.toLowerCase().includes(query)) ||
                 (s.feedback_text && s.feedback_text.toLowerCase().includes(query))
             );
         }
@@ -82,7 +86,9 @@ export default function TaskCompletedList({
                 <div className="flex items-center gap-2 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl">
                     <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                        Approved Submissions ({completedSubmissions.length})
+                        {searchQuery.trim() !== ''
+                            ? `Showing ${filteredSubmissions.length} of ${completedSubmissions.length} Approved`
+                            : `Approved Submissions (${completedSubmissions.length})`}
                     </span>
                 </div>
 
@@ -270,8 +276,30 @@ export default function TaskCompletedList({
                     </div>
                 </div>
             ) : (
-                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-12 text-center text-slate-500">
-                    No completed tasks found for the selected filters.
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-10 sm:p-12 text-center shadow-xs flex flex-col items-center justify-center">
+                    <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 mb-3">
+                        <Search className="w-7 h-7" />
+                    </div>
+                    <h3 className="text-base font-black text-slate-900 dark:text-white">
+                        {searchQuery.trim() !== ''
+                            ? `No completed tasks match "${searchQuery.trim()}"`
+                            : 'No completed tasks found'}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                        Try adjusting the classroom filter or clearing your search.
+                    </p>
+                    {(searchQuery.trim() !== '' || selectedClassroomId !== 'all') && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSelectedClassroomId('all');
+                                onClearSearch?.();
+                            }}
+                            className="mt-4 px-4 py-2 rounded-xl bg-[#ecb613] hover:bg-[#ecb613]/90 text-slate-900 text-xs font-black transition-all cursor-pointer"
+                        >
+                            Reset Filters
+                        </button>
+                    )}
                 </div>
             )}
         </div>
