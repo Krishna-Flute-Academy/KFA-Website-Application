@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { supabaseAuth } from '../../../../src/lib/supabase-auth';
+import { fetchAllSupabaseRows } from '../../../../src/lib/supabase-pagination';
 import { cancelAlternativeSpecialSession } from '../../../../src/lib/alternative-class-sessions';
 import { 
     Loader2, ArrowLeft, Search, Bell, HelpCircle, Users, Video, 
@@ -1975,10 +1976,21 @@ export default function ClassroomDashboardPage({
                     // progressQuery
                     (async () => {
                         try {
-                            const progressQuery = studentIds.length > 0
-                                ? supabaseAuth.from('student_topic_progress').select('*').in('student_id', studentIds)
-                                : supabaseAuth.from('student_topic_progress').select('*').eq('classroom_id', classroomId);
-                            const { data, error } = await progressQuery;
+                            const { data, error } = await fetchAllSupabaseRows((from, to) =>
+                                studentIds.length > 0
+                                    ? supabaseAuth
+                                        .from('student_topic_progress')
+                                        .select('*')
+                                        .in('student_id', studentIds)
+                                        .order('id', { ascending: true })
+                                        .range(from, to)
+                                    : supabaseAuth
+                                        .from('student_topic_progress')
+                                        .select('*')
+                                        .eq('classroom_id', classroomId)
+                                        .order('id', { ascending: true })
+                                        .range(from, to)
+                            );
                             if (error) throw error;
                             setStudentProgress(data || []);
                         } catch (pe) {
@@ -2043,22 +2055,32 @@ export default function ClassroomDashboardPage({
                         }
                     })(),
 
-                    // Fetch classroom allocations
+                    // Fetch classroom allocations (paginated to avoid PostgREST 1,000-row truncation)
                     (async () => {
                         try {
-                            const classAllocReq = supabaseAuth
-                                .from('classroom_inventory_allocation')
-                                .select('*')
-                                .in('classroom_id', classroomIds);
+                            const classAllocReq = fetchAllSupabaseRows((from, to) =>
+                                supabaseAuth
+                                    .from('classroom_inventory_allocation')
+                                    .select('*')
+                                    .eq('classroom_id', classroomId)
+                                    .is('allocated_to_student_id', null)
+                                    .order('id', { ascending: true })
+                                    .range(from, to)
+                            );
 
                             let curriculumData: any[] = [];
                             let curriculumError: any = null;
 
                             if (studentIds.length > 0) {
-                                const studentAllocReq = supabaseAuth
-                                    .from('classroom_inventory_allocation')
-                                    .select('*')
-                                    .in('allocated_to_student_id', studentIds);
+                                const uniqueStudentIds = Array.from(new Set(studentIds.filter(Boolean)));
+                                const studentAllocReq = fetchAllSupabaseRows((from, to) =>
+                                    supabaseAuth
+                                        .from('classroom_inventory_allocation')
+                                        .select('*')
+                                        .in('allocated_to_student_id', uniqueStudentIds)
+                                        .order('id', { ascending: true })
+                                        .range(from, to)
+                                );
 
                                 const [res1, res2] = await Promise.all([classAllocReq, studentAllocReq]);
                                 curriculumError = res1.error || res2.error || null;
@@ -2275,20 +2297,32 @@ export default function ClassroomDashboardPage({
     const fetchCurriculumAllocations = useCallback(async () => {
         if (!classroomId) return;
         try {
-            const classAllocReq = supabaseAuth
-                .from('classroom_inventory_allocation')
-                .select('*')
-                .in('classroom_id', activeClassroomIds);
+            const classAllocReq = fetchAllSupabaseRows((from, to) =>
+                supabaseAuth
+                    .from('classroom_inventory_allocation')
+                    .select('*')
+                    .eq('classroom_id', classroomId)
+                    .is('allocated_to_student_id', null)
+                    .order('id', { ascending: true })
+                    .range(from, to)
+            );
 
-            const studentIds = students.map(s => s.student_id);
+            const studentIds = Array.from(new Set([
+                ...students.map(s => s.student_id),
+                ...sessionOverrides.map(o => o.student_id)
+            ].filter(Boolean)));
             let curriculumData: any[] = [];
             let curriculumError: any = null;
 
             if (studentIds.length > 0) {
-                const studentAllocReq = supabaseAuth
-                    .from('classroom_inventory_allocation')
-                    .select('*')
-                    .in('allocated_to_student_id', studentIds);
+                const studentAllocReq = fetchAllSupabaseRows((from, to) =>
+                    supabaseAuth
+                        .from('classroom_inventory_allocation')
+                        .select('*')
+                        .in('allocated_to_student_id', studentIds)
+                        .order('id', { ascending: true })
+                        .range(from, to)
+                );
 
                 const [res1, res2] = await Promise.all([classAllocReq, studentAllocReq]);
                 curriculumError = res1.error || res2.error || null;
@@ -2308,7 +2342,7 @@ export default function ClassroomDashboardPage({
         } catch (err: any) {
             console.error('Error fetching curriculum allocations (exception):', err?.message || err);
         }
-    }, [classroomId, activeClassroomIds, students]);
+    }, [classroomId, students, sessionOverrides]);
 
     const handleOpenReviewModal = (student: AssignmentStudent, assignment: Assignment) => {
         setSelectedReviewStudent(student);
@@ -4914,10 +4948,19 @@ export default function ClassroomDashboardPage({
             });
 
             if (insertRows.length > 0) {
-                const { error } = await supabaseAuth
+                const { data: insertedAllocations, error } = await supabaseAuth
                     .from('classroom_inventory_allocation')
-                    .insert(insertRows);
+                    .insert(insertRows)
+                    .select('*');
                 if (error) throw error;
+                if (insertedAllocations && insertedAllocations.length > 0) {
+                    setClassroomInventoryAllocations(prev => {
+                        const combined = new Map<string, any>();
+                        prev.forEach(item => combined.set(item.id, item));
+                        insertedAllocations.forEach((item: any) => combined.set(item.id, item));
+                        return Array.from(combined.values());
+                    });
+                }
             }
 
             // Insert default LOCKED progress rows for any active students who don't yet have a progress record for these lessons

@@ -85,6 +85,9 @@ export default function InventoryLibrary() {
     
     // Navigation & Selected States
     const [currentView, setCurrentView] = useState<'landing' | 'dashboard'>('landing');
+    const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
+    const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
+    const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
     const [selectedModuleId, setSelectedModuleId] = useState<string>('a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d');
     const [expandedChapters, setExpandedChapters] = useState<Record<string, boolean>>({});
     const [levelSearchQuery, setLevelSearchQuery] = useState('');
@@ -585,8 +588,12 @@ export default function InventoryLibrary() {
     };
 
     // Open Chapter Edit Modal (populates correctly on edit click)
-    const openChapterModal = (chapter?: CourseChapter, e?: React.MouseEvent) => {
+    const openChapterModal = (chapter?: CourseChapter, e?: React.MouseEvent, targetModuleId?: string) => {
         if (e) e.stopPropagation();
+        const resolvedModuleId = targetModuleId || selectedModuleId;
+        if (targetModuleId) {
+            setSelectedModuleId(targetModuleId);
+        }
         
         if (chapter) {
             setEditingItem(chapter);
@@ -598,7 +605,7 @@ export default function InventoryLibrary() {
             });
         } else {
             setEditingItem(null);
-            const moduleChapters = getModuleChapters(selectedModuleId);
+            const moduleChapters = getModuleChapters(resolvedModuleId);
             const nextChapterNumber = moduleChapters.reduce(
                 (highest, chapter) => Math.max(highest, Number(chapter.chapter_number) || 0),
                 0
@@ -607,7 +614,7 @@ export default function InventoryLibrary() {
                 title: '',
                 description: '',
                 chapter_number: nextChapterNumber,
-                module_id: selectedModuleId
+                module_id: resolvedModuleId
             });
         }
         setActiveModal('chapter');
@@ -1873,9 +1880,10 @@ export default function InventoryLibrary() {
         return m.title.toLowerCase().includes(q) || m.description.toLowerCase().includes(q);
     });
 
-    // Group modules dynamically by category prefix in the description
+    // Group all modules dynamically by category prefix in the description
+    // (Tree search filtering happens across category/module/chapter/topic in visibleInventoryTree)
     const groupedModules: Record<string, CourseModule[]> = {};
-    filteredModules.forEach(mod => {
+    modules.forEach(mod => {
         const parsed = parseModuleCategory(mod);
         const category = parsed.category;
         if (!groupedModules[category]) {
@@ -1893,27 +1901,139 @@ export default function InventoryLibrary() {
         return a.localeCompare(b);
     });
 
+    const getCategoryTheme = (_category: string) => ({
+        dot: 'bg-[#ecb613]',
+        bar: 'bg-[#ecb613]',
+        cardAccent: 'hover:border-[#ecb613] dark:hover:border-[#ecb613]/60',
+        iconBox: 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200/60 dark:border-amber-800/40 text-amber-700 dark:text-[#ecb613]',
+        pillActive: 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white',
+        badge: 'bg-slate-100 dark:bg-slate-800 border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300',
+        openText: 'text-amber-700 dark:text-[#ecb613]'
+    });
+
     const getLevelBadge = (levelNum: number, category: string) => {
         if (category !== 'Proficiency Levels') {
-            return <span className="px-2.5 py-1 bg-amber-500/10 border border-amber-500/25 rounded-full text-[10px] text-amber-600 font-extrabold tracking-wide uppercase">{category}</span>;
+            const theme = getCategoryTheme(category);
+            return <span className={`px-2 py-0.5 border rounded-full text-[10px] font-extrabold tracking-wide uppercase ${theme.badge}`}>{category}</span>;
         }
         switch (levelNum) {
-            case 1: return <span className="px-2.5 py-1 bg-emerald-500/10 border border-emerald-500/25 rounded-full text-[10px] text-emerald-600 font-extrabold tracking-wide uppercase">Beginner</span>;
-            case 2: return <span className="px-2.5 py-1 bg-amber-500/10 border border-amber-500/25 rounded-full text-[10px] text-amber-600 font-extrabold tracking-wide uppercase">Elementary</span>;
-            case 3: return <span className="px-2.5 py-1 bg-blue-500/10 border border-blue-500/25 rounded-full text-[10px] text-blue-600 font-extrabold tracking-wide uppercase">Intermediate</span>;
-            case 4: return <span className="px-2.5 py-1 bg-purple-500/10 border border-purple-500/25 rounded-full text-[10px] text-purple-600 font-extrabold tracking-wide uppercase">Advanced</span>;
-            default: return <span className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full text-[10px] text-slate-500 dark:text-slate-400 font-extrabold tracking-wide uppercase">Level {levelNum}</span>;
+            case 1: return <span className="px-2 py-0.5 bg-emerald-500/15 border border-emerald-500/30 rounded-full text-[10px] text-emerald-700 dark:text-emerald-300 font-extrabold tracking-wide uppercase">Beginner</span>;
+            case 2: return <span className="px-2 py-0.5 bg-amber-500/15 border border-amber-500/30 rounded-full text-[10px] text-amber-800 dark:text-amber-300 font-extrabold tracking-wide uppercase">Elementary</span>;
+            case 3: return <span className="px-2 py-0.5 bg-blue-500/15 border border-blue-500/30 rounded-full text-[10px] text-blue-700 dark:text-blue-300 font-extrabold tracking-wide uppercase">Intermediate</span>;
+            case 4: return <span className="px-2 py-0.5 bg-purple-500/15 border border-purple-500/30 rounded-full text-[10px] text-purple-700 dark:text-purple-300 font-extrabold tracking-wide uppercase">Advanced</span>;
+            default: return <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full text-[10px] text-slate-600 dark:text-slate-300 font-extrabold tracking-wide uppercase">Level {levelNum}</span>;
         }
     };
 
     const getLevelIcon = (levelNum: number) => {
         switch (levelNum) {
-            case 1: return <Keyboard className="size-5 text-[#d97706]" />;
-            case 2: return <Music className="size-5 text-[#d97706]" />;
-            case 3: return <Users className="size-5 text-[#d97706]" />;
-            case 4: return <Award className="size-5 text-[#d97706]" />;
-            default: return <BookOpen className="size-5 text-[#d97706]" />;
+            case 1: return <Keyboard className="size-4" />;
+            case 2: return <Music className="size-4" />;
+            case 3: return <Users className="size-4" />;
+            case 4: return <Award className="size-4" />;
+            default: return <BookOpen className="size-4" />;
         }
+    };
+
+    // Unified collapsible tree (Category -> Module -> Chapter -> Topics), filtered live by category + searchQuery
+    const trimmedTreeQuery = searchQuery.trim().toLowerCase();
+    const hasTreeSearch = trimmedTreeQuery.length > 0;
+
+    const visibleInventoryTree = sortedCategories
+        .filter(category => selectedCategoryFilter === 'all' || selectedCategoryFilter === category)
+        .map(category => {
+            const catMatches = hasTreeSearch && category.toLowerCase().includes(trimmedTreeQuery);
+            const catModules = (groupedModules[category] || [])
+                .map(mod => {
+                    const parsed = parseModuleCategory(mod);
+                    const modChaps = getModuleChapters(mod.id);
+                    const modMatches = hasTreeSearch && (
+                        catMatches ||
+                        (mod.title || '').toLowerCase().includes(trimmedTreeQuery) ||
+                        stripHtml(parsed.description || '').toLowerCase().includes(trimmedTreeQuery)
+                    );
+
+                    const visibleChaps = modChaps
+                        .map(chap => {
+                            const chapLessons = getChapterLessons(chap.id);
+                            const chapMatches = hasTreeSearch && (
+                                modMatches ||
+                                (chap.title || '').toLowerCase().includes(trimmedTreeQuery) ||
+                                stripHtml(chap.description || '').toLowerCase().includes(trimmedTreeQuery) ||
+                                `ch ${chap.chapter_number}`.includes(trimmedTreeQuery) ||
+                                `ch${chap.chapter_number}`.includes(trimmedTreeQuery)
+                            );
+
+                            const visibleLessons = !hasTreeSearch || chapMatches
+                                ? chapLessons
+                                : chapLessons.filter(l =>
+                                    (l.title || '').toLowerCase().includes(trimmedTreeQuery) ||
+                                    stripHtml(l.description || '').toLowerCase().includes(trimmedTreeQuery) ||
+                                    (l.file_name || '').toLowerCase().includes(trimmedTreeQuery) ||
+                                    (l.bullet_points || []).some(bp => bp.toLowerCase().includes(trimmedTreeQuery))
+                                );
+
+                            if (hasTreeSearch && !chapMatches && visibleLessons.length === 0) {
+                                return null;
+                            }
+
+                            return {
+                                ...chap,
+                                allLessonsCount: chapLessons.length,
+                                visibleLessons
+                            };
+                        })
+                        .filter(Boolean) as (CourseChapter & { allLessonsCount: number; visibleLessons: CourseLesson[] })[];
+
+                    if (hasTreeSearch && !modMatches && visibleChaps.length === 0) {
+                        return null;
+                    }
+
+                    const totalTopicsCount = modChaps.reduce((sum, c) => sum + getChapterLessons(c.id).length, 0);
+
+                    return {
+                        ...mod,
+                        parsed,
+                        allChaptersCount: modChaps.length,
+                        totalTopicsCount,
+                        visibleChaps
+                    };
+                })
+                .filter(Boolean) as (CourseModule & {
+                    parsed: { category: string; description: string };
+                    allChaptersCount: number;
+                    totalTopicsCount: number;
+                    visibleChaps: (CourseChapter & { allLessonsCount: number; visibleLessons: CourseLesson[] })[];
+                })[];
+
+            return {
+                category,
+                modules: catModules
+            };
+        })
+        .filter(group => !hasTreeSearch || group.modules.length > 0);
+
+    const handleExpandAllTree = () => {
+        const nextCats: Record<string, boolean> = {};
+        const nextMods: Record<string, boolean> = {};
+        const nextChaps: Record<string, boolean> = {};
+        visibleInventoryTree.forEach(group => {
+            nextCats[group.category] = true;
+            group.modules.forEach(mod => {
+                nextMods[mod.id] = true;
+                mod.visibleChaps.forEach(chap => {
+                    nextChaps[chap.id] = true;
+                });
+            });
+        });
+        setExpandedCategories(nextCats);
+        setExpandedModules(nextMods);
+        setExpandedChapters(nextChaps);
+    };
+
+    const handleCollapseAllTree = () => {
+        setExpandedModules({});
+        setExpandedChapters({});
     };
 
     return (
@@ -1922,39 +2042,18 @@ export default function InventoryLibrary() {
             
             <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
                 <TeacherHeader 
-                    title={currentView === 'dashboard' && activeModule ? `${activeModule.title.split(':')[0]} • Inventory` : "Curriculum & Inventory"} 
+                    title={currentView === 'dashboard' && activeModule ? `${activeModule.title.split(':')[0]} • Inventory` : "Inventory Library"}
                     avatarUrl={teacherProfile?.profile_pic_url}
                     userName={teacherProfile?.name}
-                    searchQuery={currentView === 'dashboard' ? levelSearchQuery : searchQuery}
-                    onSearchChange={(q) => {
-                        if (currentView === 'dashboard') {
-                            setLevelSearchQuery(q);
-                        } else {
-                            setSearchQuery(q);
-                        }
-                    }}
-                    placeholder={currentView === 'dashboard' && activeModule ? `Filter chapters & topics in ${activeModule.title.split(':')[0]}...` : "Search levels, chapters, topics or files..."}
+                    searchQuery={searchQuery}
+                    onSearchChange={setSearchQuery}
+                    placeholder="Search modules, chapters, topics or files..."
                     backLink={teacherProfile?.role === 'admin' ? '/admin-dashboard' : '/teacher-dashboard'}
                 >
-                    {/* Switch to Global Search button when inside level */}
-                    {currentView === 'dashboard' && (
-                        <button
-                            onClick={() => {
-                                setSearchQuery(levelSearchQuery || '');
-                                setLevelSearchQuery('');
-                            }}
-                            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/20 rounded-lg text-[10px] font-bold tracking-wider uppercase transition-all shrink-0"
-                            title="Search across all Academy levels"
-                        >
-                            <Globe className="size-3.5" />
-                            <span>Search All Levels</span>
-                        </button>
-                    )}
-
-                    {/* Premium Recycle Bin Button */}
+                    {/* Recycle Bin Button */}
                     <button
                         onClick={() => setShowTrashModal(true)}
-                        className="size-9 sm:size-10 flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-400 hover:bg-[#ecb613]/10 hover:text-[#ecb613] transition-colors relative shrink-0"
+                        className="size-9 sm:size-10 flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-400 hover:bg-[#ecb613]/10 hover:text-[#ecb613] transition-colors relative shrink-0 cursor-pointer"
                         title="Recycle Bin (Deleted Materials)"
                     >
                         <Trash2 className="size-5" />
@@ -1966,646 +2065,528 @@ export default function InventoryLibrary() {
                     </button>
                 </TeacherHeader>
 
-                {/* Connection Status Subtitle Bar */}
-                <div className="px-4 sm:px-8 py-2 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between text-[10px] sm:text-[11px] font-bold text-slate-400 select-none shrink-0 gap-1">
-                    <div className="flex items-center gap-1.5">
-                        <span className={`w-2 h-2 rounded-full ${isUsingFallback ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500 animate-pulse'}`} />
-                        <span className="truncate">{isUsingFallback ? 'OFFLINE INTERACTIVE MODE (LOCAL FALLBACK)' : 'CONNECTED TO SUPABASE CLOUD DATABASE'}</span>
+                {/* Subtle offline notice only when in fallback mode */}
+                {isUsingFallback && (
+                    <div className="px-4 sm:px-8 py-2 bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200/70 dark:border-amber-800/40 flex items-center gap-2 text-xs font-semibold text-amber-800 dark:text-amber-300 shrink-0">
+                        <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
+                        <span>Offline preview mode — showing local fallback data.</span>
                     </div>
-                    <div>
-                        <span>LEVELS: 04 • CHAPTERS: {chapters.length} • MATERIALS: {lessons.length}</span>
-                    </div>
-                </div>
+                )}
 
                 {loading ? (
                     <div className="flex-1 flex flex-col items-center justify-center">
                         <Loader2 className="w-8 h-8 animate-spin text-[#ecb613] mb-3" />
-                        <p className="text-xs font-semibold text-slate-400 uppercase tracking-widest animate-pulse">Loading Academy Curriculum...</p>
+                        <p className="text-xs font-semibold text-slate-400 uppercase tracking-widest animate-pulse">Loading Inventory Library...</p>
                     </div>
                 ) : (
-                    <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 md:p-6 lg:p-8 space-y-6 min-w-0">
-                        
-                        {/* ==================== VIEW S: SEARCH RESULTS SCREEN ==================== */}
-                        {hasSearch && (
-                            <div className="space-y-8 animate-fadeIn text-left">
-                                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-                                    <div className="flex items-center gap-2">
-                                        <span className="w-1.5 h-4 bg-amber-500 rounded-full" />
-                                        <h2 className="font-extrabold text-sm tracking-wider uppercase text-slate-700 dark:text-slate-300">
-                                            Search Results for &quot;{searchQuery}&quot;
-                                        </h2>
-                                    </div>
-                                    <button 
-                                        onClick={() => setSearchQuery('')}
-                                        className="text-xs font-bold text-slate-400 hover:text-amber-500 transition-colors"
-                                    >
-                                        Clear Search
-                                    </button>
-                                </div>
+                    <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-5 min-w-0">
+                        <div className="max-w-7xl mx-auto space-y-4 animate-fadeIn text-left">
 
-                                {matchedLessons.length === 0 && matchedChapters.length === 0 && matchedModules.length === 0 ? (
-                                    <div className="p-12 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-3xl text-slate-400">
-                                        <HelpCircle className="size-10 text-amber-500 stroke-[1.2] mx-auto mb-2 opacity-50" />
-                                        <p className="text-xs font-semibold">No results match your search query.</p>
+                            {/* ==================== VIEW S: SEARCH RESULTS ==================== */}
+                            {hasSearch && (
+                                <div className="space-y-5">
+                                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40">
+                                        <span className="text-xs font-bold text-amber-900 dark:text-amber-200 truncate">
+                                            Results for &ldquo;{searchQuery}&rdquo; — {matchedLessons.length} topics · {matchedChapters.length} chapters · {matchedModules.length} modules
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setSearchQuery('')}
+                                            className="text-xs font-black text-amber-700 dark:text-amber-300 hover:underline shrink-0 cursor-pointer"
+                                        >
+                                            Clear
+                                        </button>
                                     </div>
-                                ) : (
-                                    <div className="space-y-8">
-                                        {/* Matched Lessons/Topics */}
-                                        {matchedLessons.length > 0 && (
-                                            <div className="space-y-4">
-                                                <h3 className="font-extrabold text-xs tracking-wider uppercase text-slate-400 font-mono">Matched Topics ({matchedLessons.length})</h3>
-                                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                                                    {matchedLessons.map(lesson => {
-                                                        const chap = chapters.find(c => c.id === lesson.chapter_id);
-                                                        const mod = chap ? modules.find(m => m.id === chap.module_id) : null;
-                                                        const hasAttachment = !!lesson.material_url;
-                                                        const hasAudio = !!lesson.audio_url;
-                                                        const mediaInfo = getCurriculumMediaInfo(lesson);
 
-                                                        return (
-                                                            <div 
-                                                                key={lesson.id}
-                                                                className="rounded-2xl p-5 border flex flex-col justify-between min-h-44 relative bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-amber-400/60 dark:hover:border-amber-500/50 hover:shadow-md transition-all text-left"
-                                                            >
-                                                                <div className="space-y-1.5">
-                                                                    <div className="flex items-center justify-between gap-4">
-                                                                        <div className="flex flex-wrap items-center gap-1.5">
-                                                                            {getMaterialIcon(mediaInfo.mediaType || lesson.material_type, mediaInfo.hasMedia)}
-                                                                            <span className="text-[10px] font-extrabold text-[#d97706] dark:text-amber-400 uppercase tracking-widest font-mono">
-                                                                                Topic {lesson.lesson_number}
-                                                                            </span>
-                                                                            {mod && (
-                                                                                <span className="text-[9px] font-bold text-slate-400 bg-slate-50 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-800 px-2 py-0.5 rounded-full uppercase font-mono">
-                                                                                    {mod.title.split(':')[0] || mod.title}
+                                    {matchedLessons.length === 0 && matchedChapters.length === 0 && matchedModules.length === 0 ? (
+                                        <div className="p-10 text-center bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl text-slate-400">
+                                            <HelpCircle className="size-8 text-amber-500 stroke-[1.5] mx-auto mb-2 opacity-60" />
+                                            <p className="text-xs font-semibold">No modules, chapters, or topics match your search.</p>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-5">
+                                            {matchedLessons.length > 0 && (
+                                                <div className="space-y-2.5">
+                                                    <h3 className="text-[11px] font-black uppercase tracking-widest text-slate-400">Topics ({matchedLessons.length})</h3>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                                        {matchedLessons.map(lesson => {
+                                                            const chap = chapters.find(c => c.id === lesson.chapter_id);
+                                                            const mod = chap ? modules.find(m => m.id === chap.module_id) : null;
+                                                            const hasAttachment = !!lesson.material_url;
+                                                            const hasAudio = !!lesson.audio_url;
+                                                            const mediaInfo = getCurriculumMediaInfo(lesson);
+
+                                                            return (
+                                                                <div
+                                                                    key={lesson.id}
+                                                                    onClick={() => setSelectedLessonPreview(lesson)}
+                                                                    className="rounded-xl p-3.5 border bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-[#ecb613] hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-2.5"
+                                                                >
+                                                                    <div className="space-y-1">
+                                                                        <div className="flex items-center justify-between gap-2">
+                                                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                                                {getMaterialIcon(mediaInfo.mediaType || lesson.material_type, mediaInfo.hasMedia)}
+                                                                                <span className="text-[10px] font-black text-amber-600 dark:text-[#ecb613] uppercase font-mono shrink-0">
+                                                                                    Topic {lesson.lesson_number}
                                                                                 </span>
-                                                                            )}
-                                                                        </div>
-                                                                        
-                                                                        <div className="flex items-center gap-1 shrink-0 relative z-20">
-                                                                            <button 
+                                                                                {mod && (
+                                                                                    <span className="text-[10px] font-bold text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded truncate">
+                                                                                        {mod.title.split(':')[0]}
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+                                                                            <button
+                                                                                type="button"
                                                                                 onClick={(e) => {
-                                                                                    const targetChap = chapters.find(c => c.id === lesson.chapter_id);
-                                                                                    if (targetChap) {
-                                                                                        openLessonModal(targetChap.id, lesson, e);
-                                                                                    }
+                                                                                    if (chap) openLessonModal(chap.id, lesson, e);
                                                                                 }}
-                                                                                className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-amber-500 transition-all font-semibold"
-                                                                                title="Edit Topic Details"
+                                                                                className="p-1 rounded-md text-slate-400 hover:text-amber-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+                                                                                title="Edit Topic"
                                                                             >
                                                                                 <Edit2 className="size-3.5" />
                                                                             </button>
                                                                         </div>
-                                                                    </div>
-                                                                    
-                                                                    <h4 className="font-extrabold text-sm text-slate-900 dark:text-white leading-snug line-clamp-1">
-                                                                        {lesson.title}
-                                                                    </h4>
-                                                                    <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 font-medium leading-normal">
-                                                                        {stripHtml(lesson.description)}
-                                                                    </p>
-                                                                </div>
-
-                                                                <div className="flex flex-wrap items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3 gap-2">
-                                                                    <div className="text-[10px] font-bold font-mono text-slate-400 flex items-center gap-1.5">
-                                                                        {mediaInfo.hasMedia && lesson.file_size && (
-                                                                            <span className="text-slate-400 mr-1.5">💾 {lesson.file_size}</span>
+                                                                        <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug line-clamp-1">
+                                                                            {lesson.title}
+                                                                        </h4>
+                                                                        {stripHtml(lesson.description) && (
+                                                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                                                                                {stripHtml(lesson.description)}
+                                                                            </p>
                                                                         )}
-                                                                        <span>{mediaInfo.badgeLabel || (hasAttachment ? 'FILE ATTACHMENT' : (hasAudio ? 'AUDIO DEMO' : (lesson.link_url ? 'LINK REFERENCE' : 'TOPIC REFERENCE')))}</span>
                                                                     </div>
 
-                                                                    <div className="flex items-center gap-2">
-                                                                        {hasAudio && (
-                                                                            <button
-                                                                                onClick={(e) => {
-                                                                                    e.stopPropagation();
-                                                                                    setMediaPreview({
-                                                                                        type: 'audio',
-                                                                                        url: lesson.audio_url!,
-                                                                                        title: `${lesson.title} • Audio Demo`
-                                                                                    });
-                                                                                }}
-                                                                                className="px-2.5 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 font-extrabold rounded-lg text-[10px] tracking-wider uppercase transition-all flex items-center gap-1"
-                                                                                title="Listen to recorded audio demo"
-                                                                            >
-                                                                                <Music className="size-3 text-amber-600 dark:text-amber-400" />
-                                                                                <span>Audio</span>
-                                                                            </button>
-                                                                        )}
-                                                                        {hasAttachment && (
-                                                                            <button
-                                                                                onClick={(e) => {
-                                                                                    e.stopPropagation();
-                                                                                    handlePlayPreview(lesson, e);
-                                                                                }}
-                                                                                className="px-3 py-1.5 bg-[#ecb613] hover:bg-amber-500 text-slate-950 font-black rounded-lg text-[10px] tracking-wider uppercase transition-all flex items-center gap-1"
-                                                                            >
-                                                                                <Play className="size-3 fill-current" />
-                                                                                <span>Quick View</span>
-                                                                            </button>
-                                                                        )}
-                                                                        <button
-                                                                            onClick={() => {
-                                                                                if (chap && mod) {
-                                                                                    setSearchQuery('');
-                                                                                    setSelectedModuleId(mod.id);
-                                                                                    const moduleChaps = getModuleChapters(mod.id);
-                                                                                    const newExpanded: Record<string, boolean> = {};
-                                                                                    moduleChaps.forEach(c => {
-                                                                                        newExpanded[c.id] = (c.id === chap.id);
-                                                                                    });
-                                                                                    setExpandedChapters(newExpanded);
-                                                                                    setCurrentView('dashboard');
-                                                                                    setSelectedLessonPreview(lesson);
-                                                                                    jumpToChapter(chap.id);
-                                                                                }
-                                                                            }}
-                                                                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-extrabold rounded-lg text-[10px] tracking-wider uppercase transition-all"
-                                                                        >
-                                                                            Go to Chapter
-                                                                        </button>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        {/* Matched Chapters */}
-                                        {matchedChapters.length > 0 && (
-                                            <div className="space-y-4">
-                                                <h3 className="font-extrabold text-xs tracking-wider uppercase text-slate-400 font-mono">Matched Chapters ({matchedChapters.length})</h3>
-                                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                                    {matchedChapters.map(chap => {
-                                                        const mod = modules.find(m => m.id === chap.module_id);
-                                                        return (
-                                                            <div 
-                                                                key={chap.id}
-                                                                onClick={() => {
-                                                                    if (mod) {
-                                                                        setSearchQuery('');
-                                                                        setSelectedModuleId(mod.id);
-                                                                        const moduleChaps = getModuleChapters(mod.id);
-                                                                        const newExpanded: Record<string, boolean> = {};
-                                                                        moduleChaps.forEach(c => {
-                                                                            newExpanded[c.id] = (c.id === chap.id);
-                                                                        });
-                                                                        setExpandedChapters(newExpanded);
-                                                                        setCurrentView('dashboard');
-                                                                        jumpToChapter(chap.id);
-                                                                    }
-                                                                }}
-                                                                className="rounded-2xl p-5 border border-slate-250 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500/50 hover:shadow-md transition-all cursor-pointer bg-white dark:bg-slate-900 flex flex-col justify-between text-left"
-                                                            >
-                                                                <div className="space-y-2">
-                                                                    <div className="flex items-center gap-2">
-                                                                        <span className="text-[10px] font-extrabold text-[#d97706] uppercase tracking-widest font-mono">
-                                                                            Ch {chap.chapter_number}
+                                                                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800" onClick={e => e.stopPropagation()}>
+                                                                        <span className="text-[10px] font-semibold text-slate-400 truncate">
+                                                                            {mediaInfo.badgeLabel || 'TOPIC'}
                                                                         </span>
-                                                                        {mod && (
-                                                                            <span className="text-[9px] font-bold text-slate-400 bg-slate-50 dark:bg-slate-800/80 px-2 py-0.5 rounded-full uppercase font-mono">
-                                                                                {mod.title}
-                                                                            </span>
-                                                                        )}
+                                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                                            {hasAudio && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={(e) => {
+                                                                                        e.stopPropagation();
+                                                                                        setMediaPreview({ type: 'audio', url: lesson.audio_url!, title: `${lesson.title} • Audio Demo` });
+                                                                                    }}
+                                                                                    className="px-2 py-1 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold cursor-pointer"
+                                                                                >
+                                                                                    Audio
+                                                                                </button>
+                                                                            )}
+                                                                            {hasAttachment && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={(e) => handlePlayPreview(lesson, e)}
+                                                                                    className="px-2 py-1 rounded-md bg-[#ecb613] text-slate-950 text-[10px] font-black cursor-pointer"
+                                                                                >
+                                                                                    Play
+                                                                                </button>
+                                                                            )}
+                                                                            {chap && mod && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        setSearchQuery('');
+                                                                                        setSelectedModuleId(mod.id);
+                                                                                        setExpandedChapters({ [chap.id]: true });
+                                                                                        setCurrentView('dashboard');
+                                                                                    }}
+                                                                                    className="px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold cursor-pointer"
+                                                                                >
+                                                                                    Chapter →
+                                                                                </button>
+                                                                            )}
+                                                                        </div>
                                                                     </div>
-                                                                    <h4 className="font-extrabold text-sm text-slate-900 dark:text-white leading-tight">
-                                                                        {chap.title}
-                                                                    </h4>
-                                                                    <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
-                                                                        {stripHtml(chap.description)}
-                                                                    </p>
                                                                 </div>
-                                                                <div className="text-[10px] font-black text-amber-500 uppercase tracking-widest mt-4">
-                                                                    View in Curriculum →
-                                                                </div>
-                                                            </div>
-                                                        );
-                                                    })}
+                                                            );
+                                                        })}
+                                                    </div>
                                                 </div>
-                                            </div>
-                                        )}
+                                            )}
 
-                                        {/* Matched Modules */}
-                                        {matchedModules.length > 0 && (
-                                            <div className="space-y-4">
-                                                <h3 className="font-extrabold text-xs tracking-wider uppercase text-slate-400 font-mono">Matched Modules ({matchedModules.length})</h3>
-                                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                                    {matchedModules.map(mod => {
-                                                        const parsed = parseModuleCategory(mod);
-                                                        return (
-                                                            <div 
+                                            {matchedChapters.length > 0 && (
+                                                <div className="space-y-2.5">
+                                                    <h3 className="text-[11px] font-black uppercase tracking-widest text-slate-400">Chapters ({matchedChapters.length})</h3>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                                        {matchedChapters.map(chap => {
+                                                            const mod = modules.find(m => m.id === chap.module_id);
+                                                            return (
+                                                                <div
+                                                                    key={chap.id}
+                                                                    onClick={() => {
+                                                                        if (mod) {
+                                                                            setSearchQuery('');
+                                                                            setSelectedModuleId(mod.id);
+                                                                            setExpandedChapters({ [chap.id]: true });
+                                                                            setCurrentView('dashboard');
+                                                                        }
+                                                                    }}
+                                                                    className="rounded-xl p-3.5 border border-slate-200 dark:border-slate-800 hover:border-[#ecb613] hover:shadow-sm transition-all cursor-pointer bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
+                                                                >
+                                                                    <div className="min-w-0">
+                                                                        <div className="text-[10px] font-black text-amber-600 uppercase">Ch {chap.chapter_number} · {mod?.title}</div>
+                                                                        <div className="text-xs font-bold text-slate-900 dark:text-white truncate mt-0.5">{chap.title}</div>
+                                                                    </div>
+                                                                    <span className="text-[11px] font-black text-amber-600 shrink-0">Open →</span>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {matchedModules.length > 0 && (
+                                                <div className="space-y-2.5">
+                                                    <h3 className="text-[11px] font-black uppercase tracking-widest text-slate-400">Modules ({matchedModules.length})</h3>
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                                        {matchedModules.map(mod => (
+                                                            <div
                                                                 key={mod.id}
                                                                 onClick={() => {
                                                                     setSearchQuery('');
                                                                     handleSelectModule(mod.id);
                                                                 }}
-                                                                className="rounded-2xl p-5 border border-slate-250 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500/50 hover:shadow-md transition-all cursor-pointer bg-white dark:bg-slate-900 flex flex-col justify-between text-left"
+                                                                className="rounded-xl p-3.5 border border-slate-200 dark:border-slate-800 hover:border-[#ecb613] hover:shadow-sm transition-all cursor-pointer bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
                                                             >
-                                                                <div className="space-y-2">
-                                                                    <span className="text-[10px] font-bold text-slate-400 bg-slate-50 dark:bg-slate-800/80 px-2 py-0.5 rounded-full uppercase font-mono">
-                                                                        {parsed.category}
-                                                                    </span>
-                                                                    <h4 className="font-extrabold text-sm text-slate-900 dark:text-white leading-tight">
-                                                                        {mod.title}
-                                                                    </h4>
-                                                                    <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
-                                                                        {stripHtml(parsed.description)}
-                                                                    </p>
-                                                                </div>
-                                                                <div className="text-[10px] font-black text-amber-500 uppercase tracking-widest mt-4">
-                                                                    Open Module →
-                                                                </div>
+                                                                <div className="text-xs font-bold text-slate-900 dark:text-white truncate">{mod.title}</div>
+                                                                <span className="text-[11px] font-black text-amber-600 shrink-0">Open →</span>
                                                             </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                        
-                        {/* ==================== VIEW A: LANDING SCREEN ==================== */}
-                        {!hasSearch && currentView === 'landing' && (
-                            <div className="space-y-8 animate-fadeIn">
-                                
-                                {/* Landing Premium Header Banner */}
-                                <div className="rounded-3xl p-6 md:p-8 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 text-white relative overflow-hidden shadow-md border border-slate-800">
-                                    <div className="absolute right-0 top-0 opacity-10 select-none pointer-events-none">
-                                        <Sparkles className="w-72 h-72 text-amber-500 animate-pulse" />
-                                    </div>
-                                    <div className="max-w-2xl relative z-10 space-y-2 text-left">
-                                        <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-500/10 border border-amber-500/25 rounded-full text-xs text-amber-400 font-extrabold tracking-wide uppercase leading-none">
-                                            <Sparkles className="size-3.5" />
-                                            <span>Curriculum Academy</span>
-                                        </div>
-                                        <h1 className="text-xl sm:text-2xl md:text-[1.75rem] font-extrabold tracking-tight leading-tight bg-gradient-to-r from-white via-slate-100 to-amber-400 bg-clip-text text-transparent">
-                                            Music Curriculum Library
-                                        </h1>
-                                        <p className="text-xs md:text-sm text-slate-300 font-medium leading-relaxed max-w-xl">
-                                            Select a Proficiency Level to inspect topics, play guide audios, or edit checklist requirements.
-                                        </p>
-                                    </div>
-                                </div>
-                                
-                                {/* DYNAMIC HEADLINE CATEGORIES GRID */}
-                                {sortedCategories.map((category) => (
-                                    <div key={category} className="space-y-4 text-left">
-                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between select-none border-b border-slate-200 dark:border-slate-800 pb-2 gap-2">
-                                            <div className="flex items-center gap-2">
-                                                <span className="w-1.5 h-4 bg-[#ecb613] rounded-full shrink-0" />
-                                                <h2 className="font-extrabold text-sm sm:text-base tracking-wider uppercase text-slate-800 dark:text-slate-200">{category}</h2>
-                                                <button
-                                                    onClick={(e) => openCategoryRenameModal(category, e)}
-                                                    className="p-1 text-slate-400 hover:text-[#ecb613] rounded-md hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-all ml-1 shrink-0"
-                                                    title="Rename Headline"
-                                                >
-                                                    <Edit2 className="size-3.5" />
-                                                </button>
-                                            </div>
-                                            <button
-                                                onClick={() => openModuleModal(undefined, category)}
-                                                className="admin-btn admin-btn-primary admin-btn-sm whitespace-nowrap self-start sm:self-auto"
-                                            >
-                                                <Plus className="size-3.5 shrink-0" />
-                                                <span>Add Level / Module</span>
-                                            </button>
-                                        </div>
-                                        
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-                                            {groupedModules[category].map((mod, idx) => {
-                                                const parsed = parseModuleCategory(mod);
-                                                const chapsInMod = getModuleChapters(mod.id);
-                                                const totalResources = chapsInMod.reduce((sum, c) => sum + getChapterLessons(c.id).length, 0);
-                                                const displayIdx = category === 'Proficiency Levels' ? mod.module_number : idx + 1;
-
-                                                return (
-                                                    <div
-                                                        key={mod.id}
-                                                        onClick={() => handleSelectModule(mod.id)}
-                                                        className="group relative rounded-2xl p-3.5 sm:p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 cursor-pointer shadow-xs hover:shadow-md hover:border-amber-400 dark:hover:border-amber-500/40 transition-all duration-300 flex flex-col justify-between overflow-hidden select-none text-left"
-                                                    >
-                                                        {/* Semi-transparent floating background number */}
-                                                        <div className="absolute right-3 bottom-1 text-5xl md:text-6xl font-black text-slate-100 dark:text-slate-800/20 pointer-events-none transition-transform duration-500 group-hover:scale-110 font-mono opacity-50">
-                                                            {displayIdx}
-                                                        </div>
-
-                                                        {/* Top action buttons (Edit, Delete) */}
-                                                        <div className="absolute top-3 right-3 z-20 flex items-center gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-                                                            <button 
-                                                                onClick={(e) => openModuleModal(mod, category, e)}
-                                                                className="p-1 bg-slate-100 dark:bg-slate-800 hover:bg-[#ecb613] text-slate-800 dark:text-white hover:text-slate-950 rounded-md transition-all border border-slate-200 dark:border-slate-700 shadow-xs"
-                                                                title="Edit Module"
-                                                            >
-                                                                <Edit2 className="size-3" />
-                                                            </button>
-                                                            <button 
-                                                                onClick={(e) => deleteModule(mod.id, e)}
-                                                                className="p-1 bg-slate-100 dark:bg-slate-800 hover:bg-red-500 text-slate-800 dark:text-white hover:text-slate-950 rounded-md transition-all border border-slate-200 dark:border-slate-700 shadow-xs"
-                                                                title="Delete Module"
-                                                            >
-                                                                <Trash2 className="size-3" />
-                                                            </button>
-                                                        </div>
-
-                                                        {/* Level card top row */}
-                                                        <div className="relative z-10 space-y-2">
-                                                            <div className="flex justify-between items-start">
-                                                                <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center border border-amber-500/10 shrink-0">
-                                                                    {getLevelIcon(mod.module_number)}
-                                                                </div>
-                                                                {getLevelBadge(mod.module_number, category)}
-                                                            </div>
-                                                            
-                                                            <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug group-hover:text-[#ecb613] transition-colors">
-                                                                {mod.title}
-                                                            </h3>
-                                                            <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium leading-relaxed max-w-sm line-clamp-2">
-                                                                {stripHtml(parsed.description)}
-                                                            </p>
-                                                        </div>
-
-                                                        {/* Level card bottom stats */}
-                                                        <div className="relative z-10 border-t border-slate-100 dark:border-slate-800/60 pt-2.5 mt-3 flex items-center gap-3 text-[10px] font-bold text-slate-400 font-mono uppercase tracking-wider">
-                                                            <div>
-                                                                <span className="text-slate-900 dark:text-white font-black text-xs mr-0.5">{chapsInMod.length}</span>
-                                                                Chapters
-                                                            </div>
-                                                            <div className="w-px h-3 bg-slate-200 dark:bg-slate-800" />
-                                                            <div>
-                                                                <span className="text-slate-900 dark:text-white font-black text-xs mr-0.5">{totalResources}</span>
-                                                                Resources
-                                                            </div>
-                                                        </div>
+                                                        ))}
                                                     </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* ==================== VIEW A: COMPACT CARD VIEW (MODULES LIBRARY) ==================== */}
+                            {!hasSearch && currentView === 'landing' && (
+                                <div className="space-y-4">
+                                    {/* Single Slim Top Toolbar */}
+                                    <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                        <div className="flex items-center gap-1.5 overflow-x-auto sm:overflow-visible sm:flex-wrap pb-0.5 sm:pb-0 min-w-0">
+                                            <button
+                                                type="button"
+                                                onClick={() => setSelectedCategoryFilter('all')}
+                                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 border cursor-pointer ${
+                                                    selectedCategoryFilter === 'all'
+                                                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white'
+                                                        : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                                }`}
+                                            >
+                                                All ({modules.length})
+                                            </button>
+                                            {sortedCategories.map(cat => {
+                                                const isActive = selectedCategoryFilter === cat;
+                                                const count = (groupedModules[cat] || []).length;
+                                                return (
+                                                    <button
+                                                        key={cat}
+                                                        type="button"
+                                                        onClick={() => setSelectedCategoryFilter(cat)}
+                                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 border cursor-pointer ${
+                                                            isActive
+                                                                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white'
+                                                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                                                        }`}
+                                                    >
+                                                        {cat} ({count})
+                                                    </button>
                                                 );
                                             })}
                                         </div>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
 
-                        {/* ==================== VIEW B: CURRICULUM WORKSPACE SCREEN ==================== */}
-                        {!hasSearch && currentView === 'dashboard' && (
-                            <div className="flex flex-col 2xl:flex-row gap-6 lg:gap-8 items-start animate-fadeIn w-full min-w-0 max-w-full">
-                                
-                                {/* Left/Middle Column: Chapter Collapsible accordions stack & Module Header info */}
-                                <div className="flex-1 w-full min-w-0 max-w-full space-y-6">
-                                    
-                                    {/* Breadcrumb Navigation button */}
-                                    <div className="flex items-center select-none">
-                                        <button
-                                            onClick={() => setCurrentView('landing')}
-                                            className="inline-flex items-center gap-1.5 text-xs font-black text-slate-500 dark:text-slate-400 hover:text-amber-500 dark:hover:text-white transition-all uppercase tracking-wider border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-2 rounded-full shadow-xs"
-                                        >
-                                            <ArrowLeft className="size-3.5 stroke-[2.5]" />
-                                            <span>Back to Modules</span>
-                                        </button>
-                                    </div>
-
-                                    {/* High-fidelity Premium Green, White, and Red Header Card matching the brand tip queue */}
-                                    {activeModule && (
-                                        <div className="rounded-3xl p-6 md:p-8 bg-[#0d5257] border border-[#0b4347] relative overflow-hidden shadow-lg select-none text-left">
-                                            {/* Decorative floating icon */}
-                                            <div className="absolute right-4 top-4 opacity-[0.06] select-none pointer-events-none">
-                                                <Database className="w-64 h-64 text-white animate-pulse" />
-                                            </div>
-                                            <div className="max-w-2xl relative z-10 space-y-3">
-                                                <div className="flex justify-between items-center gap-4 select-none">
-                                                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#ef4444] rounded-full text-[9px] text-white font-black tracking-widest uppercase leading-none shadow-sm">
-                                                        <Sparkles className="size-3" />
-                                                        <span>{activeBadgeText}</span>
-                                                    </div>
-                                                </div>
-                                                <h1 className="text-xl sm:text-2xl md:text-[1.75rem] font-extrabold tracking-tight leading-tight text-white drop-shadow-sm">
-                                                    {activeHeadline}
-                                                </h1>
-                                                <div 
-                                                     className="text-xs md:text-sm text-teal-50/90 font-medium leading-relaxed max-w-xl tutorial-content"
-                                                     dangerouslySetInnerHTML={{ __html: sanitizeHtml(activeModuleParsed?.description || '') }}
-                                                 />
-                                            </div>
+                                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                                            <span className="text-[11px] font-bold text-slate-400">
+                                                {chapters.length} ch · {lessons.length} topics
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => openModuleModal(undefined, selectedCategoryFilter !== 'all' ? selectedCategoryFilter : sortedCategories[0])}
+                                                className="min-h-[32px] inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#ecb613] hover:bg-amber-500 text-slate-950 font-black text-[11px] tracking-wide uppercase transition-all cursor-pointer shrink-0"
+                                            >
+                                                <Plus className="size-3.5 stroke-[3]" />
+                                                <span>Module</span>
+                                            </button>
                                         </div>
-                                    )}
+                                    </div>
 
-                                    {/* In-Level Filter & Bulk Accordion Navigation Bar */}
-                                    <div className="bg-white dark:bg-slate-900 border border-slate-200/85 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xs space-y-3.5 select-none w-full min-w-0 max-w-full overflow-hidden">
-                                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 min-w-0">
-                                            {/* In-Level Search Filter Input */}
-                                            <div className="relative flex-1 min-w-0">
-                                                <Search className="size-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                                                <input 
-                                                    type="text"
-                                                    value={levelSearchQuery}
-                                                    onChange={(e) => setLevelSearchQuery(e.target.value)}
-                                                    placeholder={`Filter in ${activeModule ? activeModule.title.split(':')[0] : 'this Level'}...`}
-                                                    className="w-full bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl pl-9 pr-8 py-2 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all font-medium"
-                                                />
-                                                {levelSearchQuery && (
-                                                    <button 
-                                                        onClick={() => setLevelSearchQuery('')}
-                                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded-full hover:bg-slate-200 dark:hover:bg-slate-800 transition-all"
-                                                        title="Clear filter"
+                                    {/* Category Sections with Prominent Color-Coded Headlines & Compact Module Cards */}
+                                    {sortedCategories
+                                        .filter(category => selectedCategoryFilter === 'all' || selectedCategoryFilter === category)
+                                        .map((category) => {
+                                        const theme = getCategoryTheme(category);
+                                        const catMods = groupedModules[category] || [];
+
+                                        return (
+                                        <div key={category} className="space-y-3">
+                                            {/* Clean Soft Neutral Section Headline Strip */}
+                                            <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-[#f1efe9] dark:bg-slate-800/75 border border-slate-200/90 dark:border-slate-700/80">
+                                                <div className="flex items-center gap-2.5 min-w-0">
+                                                    <span className="w-1 h-5 rounded-full bg-[#ecb613] shrink-0" />
+                                                    <h2 className="font-bold text-base sm:text-[17px] tracking-wide text-slate-800 dark:text-slate-100 truncate">
+                                                        {category}
+                                                    </h2>
+                                                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-slate-500 dark:text-slate-400 shrink-0">
+                                                        {catMods.length} {catMods.length === 1 ? 'Module' : 'Modules'}
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => openCategoryRenameModal(category, e)}
+                                                        className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-md hover:bg-white/80 dark:hover:bg-slate-700 transition-colors cursor-pointer shrink-0"
+                                                        title="Rename Category"
                                                     >
-                                                        <X className="size-3.5" />
+                                                        <Edit2 className="size-3.5" />
                                                     </button>
-                                                )}
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openModuleModal(undefined, category)}
+                                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-[#ecb613] text-slate-700 dark:text-slate-200 hover:text-slate-950 border border-slate-200/90 dark:border-slate-700 hover:border-[#ecb613] text-[11px] font-bold tracking-wide transition-all cursor-pointer shrink-0"
+                                                >
+                                                    <Plus className="size-3.5 stroke-[2.5]" />
+                                                    <span>Add Module</span>
+                                                </button>
                                             </div>
-                                            
-                                            {/* Bulk Controls & Mode Toggles */}
-                                            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap justify-end">
-                                                <button
-                                                    onClick={expandAllChapters}
-                                                    className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 rounded-xl text-[11px] font-bold transition-all shadow-xs active:scale-95 whitespace-nowrap"
-                                                    title="Expand all chapters"
-                                                >
-                                                    <ChevronsDown className="size-3.5 text-amber-500 shrink-0" />
-                                                    <span>Expand All</span>
-                                                </button>
-                                                <button
-                                                    onClick={collapseAllChapters}
-                                                    className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 rounded-xl text-[11px] font-bold transition-all shadow-xs active:scale-95 whitespace-nowrap"
-                                                    title="Collapse all chapters"
-                                                >
-                                                    <ChevronsUp className="size-3.5 text-amber-500 shrink-0" />
-                                                    <span>Collapse All</span>
-                                                </button>
-                                                <button
-                                                    onClick={() => setAccordionMode(prev => !prev)}
-                                                    className={`inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-[11px] font-bold border transition-all shadow-xs active:scale-95 whitespace-nowrap ${
-                                                        accordionMode 
-                                                            ? 'bg-amber-500/15 border-amber-500/30 text-amber-700 dark:text-amber-400 font-extrabold' 
-                                                            : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                                                    }`}
-                                                    title="Single Chapter Focus mode: opening one chapter collapses others"
-                                                >
-                                                    <Layers className="size-3.5 shrink-0" />
-                                                    <span>{accordionMode ? 'Single Focus (On)' : 'Single Focus'}</span>
-                                                </button>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                                                {catMods.map((mod) => {
+                                                    const parsed = parseModuleCategory(mod);
+                                                    const chapsInMod = getModuleChapters(mod.id);
+                                                    const totalResources = chapsInMod.reduce((sum, c) => sum + getChapterLessons(c.id).length, 0);
+                                                    const cleanDesc = stripHtml(parsed.description);
+
+                                                    return (
+                                                        <div
+                                                            key={mod.id}
+                                                            onClick={() => {
+                                                                setSelectedModuleId(mod.id);
+                                                                const firstChap = chapsInMod[0];
+                                                                setExpandedChapters(firstChap ? { [firstChap.id]: true } : {});
+                                                                setCurrentView('dashboard');
+                                                            }}
+                                                            className={`group rounded-xl p-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 cursor-pointer shadow-2xs hover:shadow-md transition-all duration-150 flex flex-col justify-between gap-2.5 text-left ${theme.cardAccent}`}
+                                                        >
+                                                            <div className="space-y-2">
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                    <div className="flex items-center gap-2 min-w-0">
+                                                                        <div className={`size-8 rounded-lg border flex items-center justify-center shrink-0 ${theme.iconBox}`}>
+                                                                            {getLevelIcon(mod.module_number)}
+                                                                        </div>
+                                                                        <div className="truncate">
+                                                                            {getLevelBadge(mod.module_number, category)}
+                                                                        </div>
+                                                                    </div>
+                                                                    <div
+                                                                        className="flex items-center gap-0.5 shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity"
+                                                                        onClick={(e) => e.stopPropagation()}
+                                                                    >
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={(e) => openModuleModal(mod, category, e)}
+                                                                            className="p-1 rounded-md text-slate-400 hover:text-amber-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                                                            title="Edit Module"
+                                                                        >
+                                                                            <Edit2 className="size-3.5" />
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={(e) => deleteModule(mod.id, e)}
+                                                                            className="p-1 rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                                                                            title="Delete Module"
+                                                                        >
+                                                                            <Trash2 className="size-3.5" />
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+
+                                                                <div>
+                                                                    <h3 className="font-black text-sm text-slate-900 dark:text-white leading-snug transition-colors line-clamp-1">
+                                                                        {mod.title}
+                                                                    </h3>
+                                                                    {cleanDesc && cleanDesc.toLowerCase() !== mod.title.toLowerCase() && (
+                                                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium leading-snug line-clamp-1 mt-0.5">
+                                                                            {cleanDesc}
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+
+                                                            <div className="border-t border-slate-100 dark:border-slate-800 pt-2 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                                                <span className="whitespace-nowrap">
+                                                                    <strong className="text-slate-900 dark:text-white font-black">{chapsInMod.length}</strong> ch · <strong className="text-slate-900 dark:text-white font-black">{totalResources}</strong> topics
+                                                                </span>
+                                                                <span className={`text-[11px] font-black whitespace-nowrap ${theme.openText}`}>
+                                                                    Open →
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
                                             </div>
                                         </div>
-                                        
-                                        {/* Quick Jump Chapter Pills Bar (Table of Contents) */}
-                                        {moduleChapters.length > 0 && (
-                                            <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 w-full min-w-0 max-w-full overflow-hidden">
-                                                <div className="flex items-center justify-between mb-2">
-                                                    <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 font-mono">
-                                                        <Compass className="size-3.5 text-amber-500 shrink-0" />
-                                                        <span>Quick Jump to Chapter ({moduleChapters.length}):</span>
-                                                    </div>
-                                                    <span className="text-[10px] font-bold text-slate-400 font-mono">
-                                                        {openChaptersCount} of {moduleChapters.length} expanded
+                                        );
+                                    })}
+                                </div>
+                            )}
+
+                            {/* ==================== VIEW B: COMPACT MODULE WORKSPACE (SINGLE-ACCORDION CHAPTERS + TOPIC CARDS) ==================== */}
+                            {!hasSearch && currentView === 'dashboard' && (
+                                <div className="space-y-3.5">
+                                    {/* Compact Module Header + Instant Module Switcher + Chapter Quick-Jump */}
+                                    {activeModule && (() => {
+                                        const activeCatName = activeModuleParsed?.category || 'Specialized Modules';
+                                        const activeTheme = getCategoryTheme(activeCatName);
+                                        const siblingModules = groupedModules[activeCatName] || [];
+                                        const switchToModule = (targetModId: string) => {
+                                            setSelectedModuleId(targetModId);
+                                            const chaps = getModuleChapters(targetModId);
+                                            setExpandedChapters(chaps[0] ? { [chaps[0].id]: true } : {});
+                                        };
+
+                                        return (
+                                        <div className={`p-3 sm:p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2.5 ${activeTheme.cardAccent}`}>
+                                            {/* Row 1: Back + Jump-to-any-Module Dropdown + Title + Actions */}
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setCurrentView('landing')}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer shrink-0"
+                                                    >
+                                                        <ArrowLeft className="size-3.5 stroke-[2.5]" />
+                                                        <span>All</span>
+                                                    </button>
+
+                                                    {/* Instant Jump to ANY Module in ANY Category */}
+                                                    <select
+                                                        value={activeModule.id}
+                                                        onChange={(e) => switchToModule(e.target.value)}
+                                                        aria-label="Switch module"
+                                                        className="max-w-[230px] sm:max-w-[280px] min-h-[30px] px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-black text-slate-900 dark:text-white focus:outline-none focus:border-[#ecb613] cursor-pointer"
+                                                    >
+                                                        {sortedCategories.map(cat => (
+                                                            <optgroup key={cat} label={cat}>
+                                                                {(groupedModules[cat] || []).map(m => (
+                                                                    <option key={m.id} value={m.id}>
+                                                                        {m.title}
+                                                                    </option>
+                                                                ))}
+                                                            </optgroup>
+                                                        ))}
+                                                    </select>
+
+                                                    <span className="text-[11px] font-semibold text-slate-400 shrink-0">
+                                                        {moduleChapters.length} ch · {activeModuleLessons.length} topics
                                                     </span>
                                                 </div>
-                                                
-                                                {/* Horizontal Scrollable Pills */}
-                                                <div className="flex items-center gap-2 overflow-x-auto pb-1.5 pt-0.5 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-800 w-full min-w-0">
-                                                    {moduleChapters.map((chap) => {
-                                                        const isOpen = isChapterExpanded(chap.id);
-                                                        const chapCount = getChapterLessons(chap.id).length;
-                                                        const isHighlighted = highlightedChapterId === chap.id;
-                                                        const cleanTitle = chap.title.replace(/^\s*Chapter\s*[-:]?\s*\d+\s*[-:]?\s*/i, '').trim();
 
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    {isSavingSequence && (
+                                                        <span className="text-[10px] font-bold text-amber-600 animate-pulse mr-1">Saving…</span>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => openModuleModal(activeModule, activeModuleParsed?.category, e)}
+                                                        className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                                                    >
+                                                        <Edit2 className="size-3.5" />
+                                                        <span className="hidden sm:inline">Edit</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openChapterModal(undefined, undefined, activeModule.id)}
+                                                        className="min-h-[30px] inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#ecb613] hover:bg-amber-500 text-slate-950 font-black text-[11px] uppercase tracking-wide cursor-pointer"
+                                                    >
+                                                        <Plus className="size-3.5 stroke-[3]" />
+                                                        <span>Chapter</span>
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            {/* Row 2: 1-Click Sibling Module Switcher (e.g. Level 1 | Level 2 | Level 3 | Level 4) */}
+                                            {siblingModules.length > 1 && (
+                                                <div className="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-slate-100 dark:border-slate-800">
+                                                    <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 shrink-0 mr-1">
+                                                        <span className={`size-2 rounded-full ${activeTheme.dot}`} />
+                                                        <span>{activeCatName}:</span>
+                                                    </span>
+                                                    {siblingModules.map(sib => {
+                                                        const isCurrent = sib.id === activeModule.id;
                                                         return (
                                                             <button
-                                                                key={chap.id}
-                                                                onClick={() => jumpToChapter(chap.id)}
-                                                                className={`group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all border shrink-0 ${
-                                                                    isHighlighted
-                                                                        ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md ring-2 ring-amber-400/50 scale-105'
-                                                                        : isOpen 
-                                                                            ? 'bg-amber-500/10 border-amber-500/35 text-amber-700 dark:text-amber-300 shadow-xs' 
-                                                                            : 'bg-slate-100/80 hover:bg-slate-200/80 dark:bg-slate-800/80 dark:hover:bg-slate-800 border-slate-200/60 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                                                                key={sib.id}
+                                                                type="button"
+                                                                onClick={() => switchToModule(sib.id)}
+                                                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap border transition-all shrink-0 cursor-pointer ${
+                                                                    isCurrent
+                                                                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white shadow-2xs'
+                                                                        : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
                                                                 }`}
-                                                                title={`Jump to Chapter ${chap.chapter_number}: ${chap.title}`}
                                                             >
-                                                                <span className="font-mono text-[10px] uppercase opacity-75">Ch {chap.chapter_number}</span>
-                                                                <span className="max-w-[130px] truncate">{cleanTitle}</span>
-                                                                <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded-full ${
-                                                                    isHighlighted 
-                                                                        ? 'bg-slate-950 text-white font-black' 
-                                                                        : isOpen 
-                                                                            ? 'bg-amber-500 text-slate-950 font-black' 
-                                                                            : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
-                                                                }`}>
-                                                                    {chapCount}
-                                                                </span>
+                                                                {sib.title}
                                                             </button>
                                                         );
                                                     })}
                                                 </div>
-                                            </div>
-                                        )}
+                                            )}
 
-                                        {/* In-Level Search Filter active banner */}
-                                        {hasLevelSearch && (
-                                            <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-amber-500/10 border border-amber-500/25 rounded-2xl text-xs text-amber-900 dark:text-amber-200">
-                                                <div className="flex items-center gap-2">
-                                                    <Search className="size-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                                                    <span>
-                                                        Showing results for <strong>&quot;{levelSearchQuery}&quot;</strong> — Found <strong>{totalLevelMatchingTopics}</strong> topic(s) across <strong>{filteredModuleChapters.length}</strong> chapter(s)
+                                            {/* Row 3: Quick-Jump Chapter Pills (Single-Accordion) */}
+                                            {moduleChapters.length > 1 && (
+                                                <div className="flex items-center flex-wrap gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 shrink-0 mr-1">
+                                                        Chapters:
                                                     </span>
+                                                    {moduleChapters.map(chap => {
+                                                        const isOpen = !!expandedChapters[chap.id];
+                                                        const count = getChapterLessons(chap.id).length;
+                                                        const cleanTitle = chap.title.replace(/^\s*Chapter\s*[-:]?\s*\d+\s*[-:]?\s*/i, '').trim();
+                                                        return (
+                                                            <button
+                                                                key={chap.id}
+                                                                type="button"
+                                                                onClick={() => setExpandedChapters({ [chap.id]: true })}
+                                                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap border transition-all shrink-0 cursor-pointer ${
+                                                                    isOpen
+                                                                        ? 'bg-amber-500/15 border-[#ecb613] text-amber-900 dark:text-[#ecb613]'
+                                                                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                                                                }`}
+                                                            >
+                                                                <span className="font-mono text-[10px] opacity-75">Ch {chap.chapter_number}</span>
+                                                                <span className="max-w-[140px] truncate">{cleanTitle}</span>
+                                                                <span className="text-[10px] opacity-70">({count})</span>
+                                                            </button>
+                                                        );
+                                                    })}
                                                 </div>
-                                                <div className="flex items-center gap-3">
-                                                    <button
-                                                        onClick={() => {
-                                                            setSearchQuery(levelSearchQuery);
-                                                            setLevelSearchQuery('');
-                                                        }}
-                                                        className="text-[11px] font-black text-amber-700 dark:text-amber-300 hover:underline uppercase tracking-wider"
-                                                    >
-                                                        Search Entire Academy →
-                                                    </button>
-                                                    <button
-                                                        onClick={() => setLevelSearchQuery('')}
-                                                        className="text-[11px] font-black text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 uppercase tracking-wider"
-                                                    >
-                                                        Clear Filter
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {/* Section bar with quick Add Chapter button */}
-                                    <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 select-none">
-                                        <div className="flex items-center gap-2">
-                                            <span className="w-1.5 h-4 bg-[#ecb613] rounded-full" />
-                                            <h2 className="font-extrabold text-xs tracking-wider uppercase text-slate-700 dark:text-slate-300">
-                                                Chapter Curriculum ({filteredModuleChapters.length})
-                                            </h2>
-                                            {isSavingSequence && <span className="text-[9px] font-bold text-amber-600 animate-pulse">Saving order…</span>}
+                                            )}
                                         </div>
-                                        <button 
-                                            onClick={() => openChapterModal()}
-                                            className="inline-flex items-center gap-1.5 text-[10px] font-black bg-[#ecb613] hover:bg-[#ecb613]/90 text-slate-950 px-4 py-2.5 rounded-full transition-all uppercase tracking-wider active:scale-95 shadow-md shadow-[#ecb613]/10"
-                                        >
-                                            <Plus className="size-3.5 stroke-[2.5]" />
-                                            <span>Add New Chapter</span>
-                                        </button>
-                                    </div>
+                                        );
+                                    })()}
 
-                                    {/* Collapsible Accordion Chapter stack */}
-                                    <div className="space-y-4">
-                                        {filteredModuleChapters.length === 0 ? (
-                                            hasLevelSearch ? (
-                                                <div className="p-12 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-3xl text-slate-400 space-y-3">
-                                                    <HelpCircle className="size-10 text-amber-500 stroke-[1.2] mx-auto opacity-60" />
-                                                    <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
-                                                        No chapters or topics in this Level match &quot;{levelSearchQuery}&quot;
-                                                    </h3>
-                                                    <p className="text-xs text-slate-400 max-w-md mx-auto">
-                                                        Try searching across all levels in the academy or clear your filter to view all curriculum materials.
-                                                    </p>
-                                                    <div className="flex items-center justify-center gap-3 pt-2">
-                                                        <button
-                                                            onClick={() => setLevelSearchQuery('')}
-                                                            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-all"
-                                                        >
-                                                            Clear Filter
-                                                        </button>
-                                                        <button
-                                                            onClick={() => {
-                                                                setSearchQuery(levelSearchQuery);
-                                                                setLevelSearchQuery('');
-                                                            }}
-                                                            className="px-4 py-2 bg-[#ecb613] hover:bg-amber-500 text-slate-950 text-xs font-black rounded-xl transition-all shadow-md shadow-[#ecb613]/20"
-                                                        >
-                                                            Search Entire Academy
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            ) : (
-                                                <div className="p-12 text-center bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-3xl text-slate-400">
-                                                    <Sparkles className="size-10 text-amber-500 stroke-[1.2] mx-auto mb-2 opacity-50" />
-                                                    <p className="text-xs font-semibold">No chapters found for this Level.</p>
-                                                </div>
-                                            )
+                                    {/* Single-Accordion Chapters with Topic Cards Grid */}
+                                    <div className="space-y-2.5">
+                                        {moduleChapters.length === 0 ? (
+                                            <div className="p-8 text-center bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl text-slate-400">
+                                                <p className="text-xs font-semibold">No chapters in this module yet.</p>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openChapterModal(undefined, undefined, activeModule?.id)}
+                                                    className="mt-2.5 inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[#ecb613] text-slate-950 font-black text-xs cursor-pointer"
+                                                >
+                                                    <Plus className="size-3.5 stroke-[3]" />
+                                                    <span>Add First Chapter</span>
+                                                </button>
+                                            </div>
                                         ) : (
-                                            filteredModuleChapters.map((chap) => {
-                                                const expanded = isChapterExpanded(chap.id);
+                                            moduleChapters.map(chap => {
+                                                const isOpen = !!expandedChapters[chap.id];
                                                 const chapLessons = getChapterLessons(chap.id);
-                                                const filteredChapLessons = getFilteredChapterLessons(chap.id, chap);
-                                                const isHighlighted = highlightedChapterId === chap.id;
 
-                                                const audioCount = chapLessons.filter(l => {
-                                                    const m = getCurriculumMediaInfo(l);
-                                                    return m.mediaType === 'audio' || l.material_type === 'audio' || !!l.audio_url;
-                                                }).length;
-                                                const videoCount = chapLessons.filter(l => {
-                                                    const m = getCurriculumMediaInfo(l);
-                                                    return m.mediaType === 'video' || l.material_type === 'video';
-                                                }).length;
-                                                const docCount = chapLessons.filter(l => {
-                                                    const m = getCurriculumMediaInfo(l);
-                                                    return m.mediaType === 'pdf' || l.material_type === 'pdf' || l.material_type === 'file';
-                                                }).length;
-                                                
                                                 return (
-                                                    <div 
+                                                    <div
                                                         key={chap.id}
                                                         onDragOver={(event) => {
                                                             event.preventDefault();
@@ -2630,155 +2611,135 @@ export default function InventoryLibrary() {
                                                             setDraggedLessonId(null);
                                                             setDragOverChapterId(null);
                                                         }}
-                                                        id={`chapter-card-${chap.id}`}
-                                                        className={`rounded-3xl border bg-white dark:bg-slate-900 overflow-hidden shadow-xs transition-all duration-300 ${
-                                                            isHighlighted
-                                                                ? 'border-amber-400 ring-4 ring-amber-400/40 shadow-xl scale-[1.01]'
-                                                                : dragOverChapterId === chap.id 
-                                                                    ? 'border-amber-500 ring-2 ring-amber-500/25 translate-y-1' 
-                                                                    : 'border-slate-200/85 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-750'
+                                                        className={`rounded-xl border bg-white dark:bg-slate-900 overflow-hidden transition-colors ${
+                                                            dragOverChapterId === chap.id
+                                                                ? 'border-amber-500 ring-2 ring-amber-500/25'
+                                                                : isOpen
+                                                                    ? 'border-amber-300 dark:border-amber-600/60 shadow-xs'
+                                                                    : 'border-slate-200 dark:border-slate-800'
                                                         } ${draggedChapterId === chap.id ? 'opacity-50' : ''}`}
                                                     >
-                                                        {/* Chapter Accordion Header bar */}
-                                                        <div 
-                                                            onClick={() => toggleChapterExpand(chap.id)}
-                                                            className="px-5 sm:px-6 py-4 sm:py-5 bg-slate-50/50 dark:bg-slate-950/20 hover:bg-slate-50 dark:hover:bg-slate-950/40 flex items-center justify-between gap-4 cursor-pointer select-none transition-all"
+                                                        {/* Chapter Header (Single-Accordion: opening one collapses others) */}
+                                                        <div
+                                                            onClick={() => setExpandedChapters(isOpen ? {} : { [chap.id]: true })}
+                                                            role="button"
+                                                            tabIndex={0}
+                                                            aria-expanded={isOpen}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === 'Enter' || e.key === ' ') {
+                                                                    e.preventDefault();
+                                                                    setExpandedChapters(isOpen ? {} : { [chap.id]: true });
+                                                                }
+                                                            }}
+                                                            className={`px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 cursor-pointer select-none transition-colors ${
+                                                                isOpen
+                                                                    ? 'bg-amber-50/60 dark:bg-amber-950/20'
+                                                                    : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                                                            }`}
                                                         >
-                                                            <div className="flex items-center gap-3 sm:gap-4 text-left min-w-0">
+                                                            <div className="flex items-center gap-2 min-w-0 flex-1">
                                                                 <div
-                                                                    draggable={!isSavingSequence && !hasLevelSearch}
-                                                                    onDragStart={(event) => { event.stopPropagation(); setDraggedChapterId(chap.id); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', chap.id); }}
-                                                                    onDragEnd={() => { setDraggedChapterId(null); setDragOverChapterId(null); }}
-                                                                    onClick={(event) => event.stopPropagation()}
-                                                                    className={`-mr-2 cursor-grab active:cursor-grabbing rounded-lg p-2 text-slate-400 hover:bg-amber-500/10 hover:text-amber-600 ${hasLevelSearch ? 'opacity-30 cursor-not-allowed' : ''}`}
-                                                                    title={hasLevelSearch ? 'Clear search to reorder chapters' : 'Drag to change chapter sequence'}
+                                                                    draggable={!isSavingSequence}
+                                                                    onDragStart={(event) => {
+                                                                        event.stopPropagation();
+                                                                        setDraggedChapterId(chap.id);
+                                                                        event.dataTransfer.effectAllowed = 'move';
+                                                                        event.dataTransfer.setData('text/plain', chap.id);
+                                                                    }}
+                                                                    onDragEnd={() => {
+                                                                        setDraggedChapterId(null);
+                                                                        setDragOverChapterId(null);
+                                                                    }}
+                                                                    onClick={(e) => e.stopPropagation()}
+                                                                    className="hidden sm:flex cursor-grab active:cursor-grabbing p-0.5 text-slate-300 hover:text-amber-500"
+                                                                    title="Drag to reorder chapter"
                                                                 >
-                                                                    <GripVertical className="size-5" />
+                                                                    <GripVertical className="size-4" />
                                                                 </div>
-                                                                <div className="w-10 h-10 rounded-xl bg-[#ecb613]/10 border border-[#ecb613]/25 flex items-center justify-center shrink-0">
-                                                                    <span className="font-extrabold text-xs font-mono text-[#d97706] dark:text-[#ecb613]">Ch{chap.chapter_number}</span>
-                                                                </div>
-                                                                <div className="min-w-0">
-                                                                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                                                                        <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-widest leading-none font-mono">
-                                                                            {chapLessons.length} {chapLessons.length === 1 ? 'TOPIC' : 'TOPICS'}
-                                                                        </span>
-                                                                        {hasLevelSearch && filteredChapLessons.length !== chapLessons.length && (
-                                                                            <span className="text-[9px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/15 px-1.5 py-0.5 rounded-full uppercase font-mono">
-                                                                                {filteredChapLessons.length} MATCHING
-                                                                            </span>
-                                                                        )}
-                                                                        {audioCount > 0 && (
-                                                                            <span className="text-[9px] font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-1.5 py-0.5 rounded-md font-mono flex items-center gap-0.5">
-                                                                                <Music className="size-2.5" /> {audioCount}
-                                                                            </span>
-                                                                        )}
-                                                                        {videoCount > 0 && (
-                                                                            <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded-md font-mono flex items-center gap-0.5">
-                                                                                <Video className="size-2.5" /> {videoCount}
-                                                                            </span>
-                                                                        )}
-                                                                        {docCount > 0 && (
-                                                                            <span className="text-[9px] font-bold text-slate-500 dark:text-slate-400 bg-slate-200/60 dark:bg-slate-800 px-1.5 py-0.5 rounded-md font-mono flex items-center gap-0.5">
-                                                                                <FileText className="size-2.5" /> {docCount}
-                                                                            </span>
-                                                                        )}
-                                                                    </div>
-                                                                    <h3 className="font-extrabold text-sm md:text-base text-slate-900 dark:text-white leading-tight truncate">
-                                                                        {chap.title}
-                                                                    </h3>
-                                                                </div>
+                                                                <ChevronRight className={`size-4 shrink-0 transition-transform duration-150 ${isOpen ? 'rotate-90 text-amber-500' : 'text-slate-400'}`} />
+                                                                <span className="px-1.5 py-0.5 rounded bg-amber-500/12 border border-amber-500/20 text-[10px] font-black text-amber-700 dark:text-[#ecb613] shrink-0">
+                                                                    Ch {chap.chapter_number}
+                                                                </span>
+                                                                <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate">
+                                                                    {chap.title}
+                                                                </h3>
+                                                                <span className="text-[11px] font-semibold text-slate-400 shrink-0">
+                                                                    ({chapLessons.length})
+                                                                </span>
                                                             </div>
- 
-                                                            {/* Chapter Actions and chevron */}
-                                                            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                                                                <div className="flex items-center gap-1">
-                                                                    <button 
-                                                                        onClick={(e) => openChapterModal(chap, e)}
-                                                                        className="p-2 hover:bg-slate-150 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-[#ecb613] transition-all"
-                                                                        title="Edit Chapter Introduction"
-                                                                    >
-                                                                        <Edit2 className="size-4" />
-                                                                    </button>
-                                                                    <button 
-                                                                        onClick={(e) => { e.stopPropagation(); deleteChapter(chap.id, e); }}
-                                                                        className="p-2 hover:bg-red-500/10 rounded-lg text-slate-400 hover:text-red-500 transition-all"
-                                                                        title="Delete Chapter"
-                                                                    >
-                                                                        <Trash2 className="size-4" />
-                                                                    </button>
-                                                                </div>
-                                                                <div className={`p-1 text-slate-400 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}>
-                                                                    <ChevronDown className="size-5" />
-                                                                </div>
+
+                                                            <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        setExpandedChapters({ [chap.id]: true });
+                                                                        openLessonModal(chap.id, undefined, e, true);
+                                                                    }}
+                                                                    className="min-h-[28px] inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/12 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold cursor-pointer"
+                                                                    title="Record audio topic"
+                                                                >
+                                                                    <Mic className="size-3" />
+                                                                    <span className="hidden sm:inline">Audio</span>
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        setExpandedChapters({ [chap.id]: true });
+                                                                        openLessonModal(chap.id, undefined, e);
+                                                                    }}
+                                                                    className="min-h-[28px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ecb613] hover:bg-amber-500 text-slate-950 text-[10px] font-black cursor-pointer"
+                                                                    title="Add Topic"
+                                                                >
+                                                                    <Plus className="size-3 stroke-[2.5]" />
+                                                                    <span>Topic</span>
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => openChapterModal(chap, e)}
+                                                                    className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                                                    title="Edit Chapter"
+                                                                >
+                                                                    <Edit2 className="size-3.5" />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        deleteChapter(chap.id, e);
+                                                                    }}
+                                                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                                                                    title="Delete Chapter"
+                                                                >
+                                                                    <Trash2 className="size-3.5" />
+                                                                </button>
                                                             </div>
                                                         </div>
 
-                                                        {/* Chapter Accordion Expanded Content body */}
-                                                        {expanded && (
-                                                            <div className="p-6 border-t border-slate-100 dark:border-slate-800/80 space-y-6">
-                                                                
-                                                                {/* Chapter heads-up introduction summary */}
-                                                                {chap.description && (
-                                                                    <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/10 text-xs text-slate-600 dark:text-slate-400 font-medium leading-relaxed text-left space-y-2">
-                                                                        <div className="text-[10px] font-bold text-amber-500 uppercase tracking-widest leading-none font-mono mb-2">
-                                                                            Chapter Heads Up / Introduction Overview
-                                                                        </div>
-                                                                        <div 
-                                                                            className="tutorial-content text-xs text-slate-600 dark:text-slate-400 font-medium leading-relaxed text-left max-w-none"
-                                                                            dangerouslySetInnerHTML={{ __html: sanitizeHtml(chap.description) }}
-                                                                        />
-                                                                    </div>
-                                                                )}
-
-                                                                {/* Action bar inside chapter to add new topics instantly */}
-                                                                <div className="flex items-center justify-between select-none">
-                                                                    <div className="text-[10px] font-bold font-mono text-slate-400 uppercase tracking-wider">
-                                                                        TOPICS LIST ({filteredChapLessons.length}{hasLevelSearch && filteredChapLessons.length !== chapLessons.length ? ` of ${chapLessons.length}` : ''})
-                                                                    </div>
-                                                                    <div className="flex items-center gap-2">
+                                                        {/* Topic Cards Grid (Clicking a card opens Topic Popup!) */}
+                                                        {isOpen && (
+                                                            <div className="p-3 sm:p-4 border-t border-slate-100 dark:border-slate-800">
+                                                                {chapLessons.length === 0 ? (
+                                                                    <div className="py-5 text-center text-xs text-slate-400 font-medium">
+                                                                        No topics in this chapter yet.
                                                                         <button
-                                                                            onClick={(e) => openLessonModal(chap.id, undefined, e, true)}
-                                                                            className="inline-flex items-center gap-1.5 text-[10px] font-extrabold bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-400/30 px-3 py-1.5 rounded-full transition-all uppercase tracking-wider active:scale-95 shadow-xs cursor-pointer"
-                                                                            title="Record an audio topic"
-                                                                        >
-                                                                            <Mic className="size-3.5 text-amber-600 dark:text-amber-400" />
-                                                                            <span>Record Audio</span>
-                                                                        </button>
-                                                                        <button
+                                                                            type="button"
                                                                             onClick={(e) => openLessonModal(chap.id, undefined, e)}
-                                                                            className="inline-flex items-center gap-1 text-[10px] font-extrabold bg-[#ecb613] hover:bg-amber-500 text-slate-950 px-3 py-1.5 rounded-full transition-all uppercase tracking-wider active:scale-95 shadow-sm cursor-pointer"
+                                                                            className="ml-2 text-amber-600 dark:text-[#ecb613] font-bold hover:underline cursor-pointer"
                                                                         >
-                                                                            <PlusCircle className="size-3.5" />
-                                                                            <span>Add Material Card</span>
+                                                                            + Add Topic
                                                                         </button>
-                                                                    </div>
-                                                                </div>
-
-                                                                {/* Chapter topics simple cards rendering */}
-                                                                {filteredChapLessons.length === 0 ? (
-                                                                    <div className="py-8 text-center text-slate-400 border border-slate-100 dark:border-slate-800 rounded-2xl space-y-1">
-                                                                        <HelpCircle className="size-8 stroke-[1.2] mx-auto mb-2 opacity-50" />
-                                                                        <p className="text-xs font-semibold">
-                                                                            {hasLevelSearch ? `No topics in this chapter match "${levelSearchQuery}".` : 'No materials created yet for this chapter.'}
-                                                                        </p>
                                                                     </div>
                                                                 ) : (
-                                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4 text-left">
-                                                                        {filteredChapLessons.map(lesson => {
+                                                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                                                        {chapLessons.map(lesson => {
                                                                             const isLinkClickable = !!lesson.link_url;
                                                                             const hasAttachment = !!lesson.material_url;
                                                                             const hasAudio = !!lesson.audio_url;
                                                                             const mediaInfo = getCurriculumMediaInfo(lesson);
-                                                                            const isTopicMatch = hasLevelSearch && (
-                                                                                (lesson.title || '').toLowerCase().includes(levelSearchLower) ||
-                                                                                (lesson.description || '').toLowerCase().includes(levelSearchLower) ||
-                                                                                (lesson.file_name || '').toLowerCase().includes(levelSearchLower) ||
-                                                                                (lesson.bullet_points || []).some(bp => bp.toLowerCase().includes(levelSearchLower))
-                                                                            );
-                                                                            
+                                                                            const cleanLessonDesc = stripHtml(lesson.description);
+
                                                                             return (
-                                                                                <div 
+                                                                                <div
                                                                                     key={lesson.id}
                                                                                     draggable={true}
                                                                                     onDragStart={(event) => {
@@ -2787,82 +2748,73 @@ export default function InventoryLibrary() {
                                                                                         event.dataTransfer.effectAllowed = 'move';
                                                                                         event.dataTransfer.setData('text/plain', lesson.id);
                                                                                     }}
-                                                                                    onDragEnd={() => {
-                                                                                        setDraggedLessonId(null);
-                                                                                    }}
+                                                                                    onDragEnd={() => setDraggedLessonId(null)}
                                                                                     onClick={() => setSelectedLessonPreview(lesson)}
-                                                                                    className={`rounded-2xl p-4 sm:p-5 border flex flex-col justify-between min-h-[10.5rem] h-auto relative bg-white dark:bg-slate-900 transition-all cursor-pointer ${
-                                                                                        isTopicMatch 
-                                                                                            ? 'border-amber-400 dark:border-amber-500/80 bg-amber-500/[0.03] ring-1 ring-amber-400/40 shadow-sm' 
-                                                                                            : 'border-slate-200/80 dark:border-slate-850 hover:border-amber-400/60 dark:hover:border-amber-500/50 hover:shadow-md'
-                                                                                    } ${draggedLessonId === lesson.id ? 'opacity-50' : ''}`}
+                                                                                    className={`group rounded-xl p-3.5 border border-slate-200 dark:border-slate-800 hover:border-[#ecb613] dark:hover:border-amber-500/60 hover:shadow-md bg-white dark:bg-slate-900 transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
+                                                                                        draggedLessonId === lesson.id ? 'opacity-40' : ''
+                                                                                    }`}
                                                                                 >
-                                                                                    {/* Card Upper Title & actions */}
                                                                                     <div className="space-y-1.5">
-                                                                                        <div className="flex items-center justify-between gap-4 select-none">
-                                                                                            <div className="flex items-center gap-2">
+                                                                                        <div className="flex items-center justify-between gap-2">
+                                                                                            <div className="flex items-center gap-1.5 min-w-0">
                                                                                                 {getMaterialIcon(mediaInfo.mediaType || lesson.material_type, mediaInfo.hasMedia)}
-                                                                                                <span className="text-[10px] font-extrabold text-[#d97706] dark:text-amber-400 uppercase tracking-widest font-mono">
+                                                                                                <span className="text-[10px] font-black text-amber-600 dark:text-[#ecb613] uppercase font-mono">
                                                                                                     Topic {lesson.lesson_number}
                                                                                                 </span>
-                                                                                                {isTopicMatch && (
-                                                                                                    <span className="text-[8px] font-black bg-amber-500 text-slate-950 px-1.5 py-0.5 rounded-full uppercase tracking-wider font-mono">
-                                                                                                        MATCH
-                                                                                                    </span>
-                                                                                                )}
                                                                                             </div>
-                                                                                            
-                                                                                            <div className="flex items-center gap-1 shrink-0 relative z-20">
-                                                                                                <button 
+                                                                                            <div
+                                                                                                className="flex items-center gap-0.5 shrink-0"
+                                                                                                onClick={(e) => e.stopPropagation()}
+                                                                                            >
+                                                                                                <button
+                                                                                                    type="button"
                                                                                                     onClick={(e) => openLessonModal(chap.id, lesson, e)}
-                                                                                                    className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-amber-500 transition-all font-semibold"
-                                                                                                    title="Edit Topic Details"
+                                                                                                    className="p-1 rounded-md text-slate-400 hover:text-amber-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                                                                                    title="Edit Topic"
                                                                                                 >
                                                                                                     <Edit2 className="size-3.5" />
                                                                                                 </button>
-                                                                                                <button 
-                                                                                                    onClick={(e) => { e.stopPropagation(); deleteLesson(lesson.id, e); }}
-                                                                                                    className="p-1.5 hover:bg-red-500/10 rounded-lg text-slate-400 hover:text-red-500 transition-all"
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={(e) => {
+                                                                                                        e.stopPropagation();
+                                                                                                        deleteLesson(lesson.id, e);
+                                                                                                    }}
+                                                                                                    className="p-1 rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
                                                                                                     title="Delete Topic"
                                                                                                 >
                                                                                                     <Trash2 className="size-3.5" />
                                                                                                 </button>
                                                                                             </div>
                                                                                         </div>
-                                                                                        
-                                                                                        <h4 className="font-extrabold text-sm text-slate-900 dark:text-white leading-snug line-clamp-1">
+
+                                                                                        <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white group-hover:text-amber-700 dark:group-hover:text-[#ecb613] leading-snug line-clamp-2">
                                                                                             {lesson.title}
                                                                                         </h4>
-                                                                                        <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 font-medium leading-normal">
-                                                                                            {stripHtml(lesson.description)}
-                                                                                        </p>
+                                                                                        {cleanLessonDesc && cleanLessonDesc.toLowerCase() !== lesson.title.toLowerCase() && (
+                                                                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-snug">
+                                                                                                {cleanLessonDesc}
+                                                                                            </p>
+                                                                                        )}
                                                                                     </div>
 
-                                                                                    {/* Card Bottom detail line & link */}
-                                                                                    <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3 select-none">
-                                                                                        <div className="text-[10px] font-bold font-mono text-slate-400 flex items-center gap-1.5 min-w-0">
-                                                                                            {hasAttachment && lesson.file_size && (
-                                                                                                <span className="text-slate-450 mr-1.5 shrink-0">💾 {lesson.file_size}</span>
-                                                                                            )}
-                                                                                            <span className="truncate">
-                                                                                                {mediaInfo.badgeLabel 
-                                                                                                    || (hasAttachment ? 'FILE ATTACHMENT' : (hasAudio ? 'AUDIO DEMO' : (lesson.link_url ? 'LINK REFERENCE' : 'TOPIC REFERENCE')))}
-                                                                                            </span>
-                                                                                        </div>
-                                                                                        
-                                                                                        <div className="flex items-center gap-2 relative z-20 shrink-0">
+                                                                                    <div
+                                                                                        className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800"
+                                                                                        onClick={(e) => e.stopPropagation()}
+                                                                                    >
+                                                                                        <span className="text-[10px] font-semibold text-slate-400 truncate">
+                                                                                            {mediaInfo.badgeLabel || (hasAttachment ? 'FILE' : hasAudio ? 'AUDIO' : isLinkClickable ? 'LINK' : 'NOTES')}
+                                                                                            {hasAttachment && lesson.file_size ? ` · ${lesson.file_size}` : ''}
+                                                                                        </span>
+                                                                                        <div className="flex items-center gap-1 shrink-0">
                                                                                             {hasAudio && (
                                                                                                 <button
+                                                                                                    type="button"
                                                                                                     onClick={(e) => {
                                                                                                         e.stopPropagation();
-                                                                                                        setMediaPreview({
-                                                                                                            type: 'audio',
-                                                                                                            url: lesson.audio_url!,
-                                                                                                            title: `${lesson.title} • Audio Demo`
-                                                                                                        });
+                                                                                                        setMediaPreview({ type: 'audio', url: lesson.audio_url!, title: `${lesson.title} • Audio Demo` });
                                                                                                     }}
-                                                                                                    className="inline-flex items-center gap-1 text-[10px] font-black text-amber-700 dark:text-amber-300 hover:text-amber-800 bg-amber-500/15 hover:bg-amber-500/25 px-2.5 py-1.5 rounded-full tracking-wider uppercase transition-all"
-                                                                                                    title="Listen to recorded audio demo"
+                                                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-[10px] font-extrabold cursor-pointer"
                                                                                                 >
                                                                                                     <Music className="size-2.5" />
                                                                                                     <span>Audio</span>
@@ -2870,15 +2822,12 @@ export default function InventoryLibrary() {
                                                                                             )}
                                                                                             {hasAttachment && (
                                                                                                 <button
-                                                                                                    onClick={(e) => {
-                                                                                                        e.stopPropagation();
-                                                                                                        handlePlayPreview(lesson, e);
-                                                                                                    }}
-                                                                                                    className="inline-flex items-center gap-1 text-[10px] font-black text-[#d97706] hover:text-[#b45309] bg-amber-500/10 hover:bg-amber-500/25 px-2.5 py-1.5 rounded-full tracking-wider uppercase transition-all"
-                                                                                                    title="Quick View Attachment"
+                                                                                                    type="button"
+                                                                                                    onClick={(e) => handlePlayPreview(lesson, e)}
+                                                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/12 hover:bg-[#ecb613] text-amber-700 dark:text-[#ecb613] hover:text-slate-950 text-[10px] font-black cursor-pointer"
                                                                                                 >
-                                                                                                    <span>Play</span>
                                                                                                     <Play className="size-2.5 fill-current" />
+                                                                                                    <span>Play</span>
                                                                                                 </button>
                                                                                             )}
                                                                                             {isLinkClickable && (
@@ -2887,11 +2836,10 @@ export default function InventoryLibrary() {
                                                                                                     target="_blank"
                                                                                                     rel="noopener noreferrer"
                                                                                                     onClick={(e) => e.stopPropagation()}
-                                                                                                    className="inline-flex items-center gap-1 text-[10px] font-black text-amber-500 hover:text-amber-600 bg-amber-500/10 px-2.5 py-1.5 rounded-full tracking-wider uppercase transition-all"
-                                                                                                    title="Open external link"
+                                                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold"
                                                                                                 >
-                                                                                                    <span>Link</span>
                                                                                                     <ExternalLink className="size-2.5" />
+                                                                                                    <span>Link</span>
                                                                                                 </a>
                                                                                             )}
                                                                                         </div>
@@ -2901,147 +2849,17 @@ export default function InventoryLibrary() {
                                                                         })}
                                                                     </div>
                                                                 )}
-
                                                             </div>
                                                         )}
-
                                                     </div>
                                                 );
                                             })
                                         )}
                                     </div>
-
                                 </div>
+                            )}
 
-                                {/* Right Column (on 2xl+) or Bottom Dashboard Row (below 2xl): 3 High-fidelity visual Quick Access widgets */}
-                                <div className="w-full 2xl:w-[320px] 2xl:shrink-0 space-y-4 select-none min-w-0">
-                                    
-                                    {/* Chapter metrics bar header */}
-                                    <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
-                                        <Zap className="size-4 text-[#ecb613]" />
-                                        <h3 className="font-extrabold text-[10px] tracking-widest uppercase text-slate-400">Quick Access Tools</h3>
-                                    </div>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-3 2xl:grid-cols-1 gap-4">
-                                        {/* WIDGET A: STUDENT PROGRESS TRACKER (Animated SVG circular progress wheel) */}
-                                        <div className="rounded-3xl p-5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 shadow-xs text-left relative overflow-hidden flex flex-col justify-between min-h-[220px]">
-                                            <div className="space-y-1">
-                                                <span className={`text-[9px] font-black border px-2.5 py-1 rounded-full uppercase tracking-wider leading-none ${
-                                                    hasDbStats 
-                                                        ? 'bg-amber-500/15 border-amber-500/20 text-amber-600 dark:text-amber-400' 
-                                                        : 'bg-emerald-500/15 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
-                                                }`}>
-                                                    {hasDbStats ? 'Live Database Progress' : 'Simulated Progress'}
-                                                </span>
-                                                <h4 className="font-black text-sm text-slate-900 dark:text-white leading-tight mt-2">Active Class Completion</h4>
-                                            </div>
-
-                                            <div className="flex items-center justify-between gap-4 my-3">
-                                                {/* Beautiful Circular Progress Wheel */}
-                                                <div className="relative w-20 h-20 flex items-center justify-center shrink-0">
-                                                    <svg className="w-20 h-20 transform -rotate-90">
-                                                        <circle cx="40" cy="40" r="32" stroke="currentColor" className="text-slate-100 dark:text-slate-800" strokeWidth="6" fill="transparent" />
-                                                        <circle cx="40" cy="40" r="32" stroke="currentColor" className="text-[#ecb613]" strokeWidth="6" fill="transparent"
-                                                                strokeDasharray={2 * Math.PI * 32}
-                                                                strokeDashoffset={2 * Math.PI * 32 * (1 - (completionRate / 100))} />
-                                                    </svg>
-                                                    <div className="absolute font-black text-sm text-slate-900 dark:text-white leading-none font-mono">{completionRate}%</div>
-                                                </div>
-                                                <div className="text-left space-y-1">
-                                                    <div className="text-[10px] text-slate-400 font-bold uppercase font-mono">Completion Rate</div>
-                                                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal font-medium">
-                                                        Students have mastered {masteredCount} out of {activeModuleLessons.length} sequential curriculum requirements.
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            <div className="border-t border-slate-100 dark:border-slate-800/60 pt-3 flex items-center justify-between text-[10px] font-bold text-slate-400 font-mono">
-                                                <span>ACTIVE STUDENTS: {finalActiveStudentsCount}</span>
-                                                <span className="text-[#ecb613]">VIEW CLASS</span>
-                                            </div>
-                                        </div>
-
-                                        {/* WIDGET B: RESOURCE BACKUP SINKER */}
-                                        <div className="rounded-3xl p-5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 shadow-xs text-left relative overflow-hidden flex flex-col justify-between min-h-[220px]">
-                                            <div className="space-y-1">
-                                                <span className="text-[9px] font-black bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 px-2.5 py-1 rounded-full uppercase tracking-wider leading-none">Cloud Backup Status</span>
-                                                <h4 className="font-black text-sm text-slate-900 dark:text-white leading-tight mt-2">Supabase Sync Engine</h4>
-                                            </div>
-
-                                            <div className="my-2 space-y-2.5">
-                                                <div className="flex items-center gap-2">
-                                                    <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center border border-blue-500/10 shrink-0">
-                                                        <RefreshCw className={`size-4 text-blue-500 ${isSyncing ? 'animate-spin' : ''}`} />
-                                                    </div>
-                                                    <div>
-                                                        <div className="text-[10px] font-bold text-slate-400 font-mono leading-none">{lastSyncedText}</div>
-                                                        <div className="text-[9px] font-semibold text-slate-400 mt-0.5">{lessons.length} Active curriculum nodes active</div>
-                                                    </div>
-                                                </div>
-                                                
-                                                <button 
-                                                    onClick={triggerBackupSync}
-                                                    disabled={isSyncing}
-                                                    className="w-full py-2.5 px-4 bg-slate-50 dark:bg-slate-850 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-white font-extrabold rounded-xl border border-slate-200 dark:border-slate-750 transition-all active:scale-98 flex items-center justify-center gap-2 text-xs leading-none"
-                                                >
-                                                    {isSyncing ? (
-                                                        <>
-                                                            <Loader2 className="size-3.5 animate-spin" />
-                                                            <span>Syncing Storage...</span>
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <RefreshCw className="size-3.5" />
-                                                            <span>Sync to Cloud Database</span>
-                                                        </>
-                                                    )}
-                                                </button>
-                                            </div>
-
-                                            <div className="border-t border-slate-100 dark:border-slate-800/60 pt-3 flex items-center justify-between text-[10px] font-bold text-slate-400 font-mono leading-none">
-                                                <span>DB SIZE: {estimatedDbSize}</span>
-                                                <span className="text-emerald-500 uppercase font-black tracking-wide leading-none">SECURE</span>
-                                            </div>
-                                        </div>
-
-                                        {/* WIDGET C: QUICK STATS */}
-                                        <div className="rounded-3xl p-5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 shadow-xs text-left relative overflow-hidden flex flex-col justify-between min-h-[220px]">
-                                            <div className="space-y-1">
-                                                <span className="text-[9px] font-black bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 px-2.5 py-1 rounded-full uppercase tracking-wider leading-none">Numerical Summaries</span>
-                                                <h4 className="font-black text-sm text-slate-900 dark:text-white leading-tight mt-2">Active Level stats</h4>
-                                            </div>
-
-                                            <div className="grid grid-cols-2 gap-3 my-2 text-left">
-                                                <div className="p-3 bg-slate-50/50 dark:bg-slate-950/20 rounded-2xl border border-slate-100 dark:border-slate-850">
-                                                    <div className="text-lg font-black font-mono leading-none">{String(modules.length).padStart(2, '0')}</div>
-                                                    <div className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">Levels</div>
-                                                </div>
-                                                <div className="p-3 bg-slate-50/50 dark:bg-slate-950/20 rounded-2xl border border-slate-100 dark:border-slate-850">
-                                                    <div className="text-lg font-black font-mono leading-none">{String(chapters.length).padStart(2, '0')}</div>
-                                                    <div className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">Chapters</div>
-                                                </div>
-                                                <div className="p-3 bg-slate-50/50 dark:bg-slate-950/20 rounded-2xl border border-slate-100 dark:border-slate-850">
-                                                    <div className="text-lg font-black font-mono leading-none">{String(lessons.length).padStart(2, '0')}</div>
-                                                    <div className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">Topics</div>
-                                                </div>
-                                                <div className="p-3 bg-slate-50/50 dark:bg-slate-950/20 rounded-2xl border border-slate-100 dark:border-slate-850">
-                                                    <div className="text-lg font-black font-mono text-emerald-500 leading-none">Active</div>
-                                                    <div className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">Status</div>
-                                                </div>
-                                            </div>
-
-                                            <div className="border-t border-slate-100 dark:border-slate-800/60 pt-3 flex items-center justify-between text-[10px] font-bold text-slate-400 font-mono leading-none">
-                                                <span>TEACHER: MAESTRO</span>
-                                                <span className="text-[#ecb613] uppercase font-black tracking-wide leading-none">ADMIN</span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                </div>
-
-                            </div>
-                        )}
-
+                        </div>
                     </div>
                 )}
 

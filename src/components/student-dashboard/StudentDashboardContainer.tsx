@@ -4,6 +4,7 @@ import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react'
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabaseAuth } from '../../lib/supabase-auth';
+import { fetchAllSupabaseRows } from '../../lib/supabase-pagination';
 import {
     Loader2, BookOpen, Calendar, Mail, FileText, CheckCircle,
     Clock, Video, Play, Music, Award, Users, Search, PlayCircle,
@@ -993,7 +994,14 @@ export default function StudentDashboardContainer() {
                 supabaseAuth.from('course_lessons').select('id, chapter_id, lesson_number, title, material_type, material_url, audio_url, link_url, file_size, duration, bullet_points').order('lesson_number', { ascending: true }),
 
                 // 8. Curriculum Progress
-                supabaseAuth.from('student_topic_progress').select('*').eq('student_id', userId),
+                fetchAllSupabaseRows((from, to) =>
+                    supabaseAuth
+                        .from('student_topic_progress')
+                        .select('*')
+                        .eq('student_id', userId)
+                        .order('id', { ascending: true })
+                        .range(from, to)
+                ),
 
                 // 9. Direct Messages
                 supabaseAuth.from('messages').select('*').or(`sender_id.eq.${userId},receiver_id.eq.${userId}`).order('created_at', { ascending: false }).limit(100),
@@ -1111,23 +1119,31 @@ export default function StudentDashboardContainer() {
                     ? supabaseAuth.from('classroom_messages').select('*, sender:users!classroom_messages_sender_id_fkey(name, role, profile_pic_url)').in('classroom_id', allClassroomIds).order('created_at', { ascending: false }).limit(100)
                     : Promise.resolve({ data: [] }),
 
-                // P9: Curriculum allocations (student-specific and class-wide)
+                // P9: Curriculum allocations (student-specific and class-wide, paginated)
                 (async () => {
                     try {
-                        const studentAllocReq = supabaseAuth
-                            .from('classroom_inventory_allocation')
-                            .select('*')
-                            .eq('allocated_to_student_id', userId);
+                        const studentAllocReq = fetchAllSupabaseRows((from, to) =>
+                            supabaseAuth
+                                .from('classroom_inventory_allocation')
+                                .select('*')
+                                .eq('allocated_to_student_id', userId)
+                                .order('id', { ascending: true })
+                                .range(from, to)
+                        );
 
                         if (allClassroomIds.length === 0) {
                             return await studentAllocReq;
                         }
 
-                        const classAllocReq = supabaseAuth
-                            .from('classroom_inventory_allocation')
-                            .select('*')
-                            .in('classroom_id', allClassroomIds)
-                            .is('allocated_to_student_id', null);
+                        const classAllocReq = fetchAllSupabaseRows((from, to) =>
+                            supabaseAuth
+                                .from('classroom_inventory_allocation')
+                                .select('*')
+                                .in('classroom_id', allClassroomIds)
+                                .is('allocated_to_student_id', null)
+                                .order('id', { ascending: true })
+                                .range(from, to)
+                        );
 
                         const [res1, res2] = await Promise.all([studentAllocReq, classAllocReq]);
                         const combinedMap = new Map<string, any>();
