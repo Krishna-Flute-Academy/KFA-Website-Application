@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import {
     Sparkles, Plus, BookOpen, Search, X,
     ChevronDown, ChevronUp, ChevronRight, Trash2, Loader2, Film, Music,
-    FileText, Lock, Unlock, CheckCircle, Users, Eye
+    FileText, Lock, Unlock, CheckCircle, Users, Eye, Pencil
 } from 'lucide-react';
 import { getCurriculumMediaInfo } from '../../lib/curriculum-media';
 
@@ -41,6 +41,7 @@ interface CurriculumTabProps {
         statusLabel: string;
     };
     setSelectedTopic: (lesson: any) => void;
+    onEditTopic?: (lesson: any) => void;
     openAllocationDrawer: (type: 'level' | 'chapter' | 'topic', item: any) => void;
     livePreviewData: any;
     selectedStudentPermissions: any;
@@ -97,6 +98,7 @@ export default function CurriculumTab({
     deletingAssignmentId,
     isUpdatingProgress,
     setSelectedTopic,
+    onEditTopic,
     setIsInventoryDrawerOpen,
     handleUpdatePacingState,
     handleToggleStudentLessonLock,
@@ -689,6 +691,17 @@ export default function CurriculumTab({
                                                                                                                                         Lock All
                                                                                                                                     </button>
                                                                                                                                 </>
+                                                                                                                            )}
+                                                                                                                            {onEditTopic && (
+                                                                                                                                <button
+                                                                                                                                    type="button"
+                                                                                                                                    onClick={() => onEditTopic(lesson)}
+                                                                                                                                    className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/30 dark:hover:bg-amber-900/40 text-amber-800 dark:text-[#ecb613] text-[10px] font-bold border border-amber-200/80 dark:border-amber-700/40 transition-colors cursor-pointer"
+                                                                                                                                    title="Edit material (syncs to Inventory Library)"
+                                                                                                                                >
+                                                                                                                                    <Pencil className="size-3" />
+                                                                                                                                    <span>Edit</span>
+                                                                                                                                </button>
                                                                                                                             )}
                                                                                                                             <button
                                                                                                                                 type="button"

@@ -3421,7 +3421,7 @@ export default function StudentDashboardContainer() {
 
                 {/* Mobile Header */}
                 <div className="flex-1 flex flex-col min-w-0">
-                    <header className="h-16 bg-[#FAF6F0]/85 backdrop-blur-md border-b border-[#E6E1DA] flex items-center justify-between px-4 sm:px-6 md:px-8 sticky top-0 z-30">
+                    <header className="h-16 bg-[#FAF6F0]/85 backdrop-blur-md border-b border-[#E6E1DA] flex items-center justify-between px-3 sm:px-6 md:px-8 sticky top-0 z-30">
                         <div className="flex items-center gap-2 sm:gap-3">
                             <button
                                 onClick={() => setMobileSidebarOpen(true)}
@@ -3528,7 +3528,7 @@ export default function StudentDashboardContainer() {
                     </header>
 
                     {/* Main Content Area */}
-                    <main className="flex-1 p-3 sm:p-6 md:p-8 w-full max-w-[1400px]">
+                    <main className="flex-1 p-3 sm:p-6 md:p-8 w-full max-w-7xl mx-auto">
                         {/* Fee Notification Banner */}
                         {feeDataLoaded && feeStatus && activeTab !== 'fees' && profile && profile.status !== 'archived' && profile.status !== 'inactive' && (
                             <div className="mb-6 animate-in fade-in slide-in-from-top-4 duration-300">

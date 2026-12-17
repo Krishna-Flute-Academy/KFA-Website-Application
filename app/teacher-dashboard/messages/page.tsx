@@ -2402,7 +2402,8 @@ CREATE POLICY "Allow all broadcasts" ON public.broadcasts FOR ALL USING (true) W
                     />
 
                     {/* Sub-body workspace flow */}
-                    <div className="flex-1 overflow-y-auto px-8 py-8 flex flex-col gap-8 bg-[#f8f8f6] dark:bg-[#1a1608]/50">
+                    <div className="flex-1 overflow-y-auto p-3 sm:p-6 md:p-8 bg-[#f8f8f6] dark:bg-[#1a1608]/50">
+                    <div className="max-w-7xl mx-auto w-full flex flex-col gap-6 sm:gap-8">
                     
                     {/* Database Setup Banner Warning */}
                     {/* Database Setup Banner Warning */}
@@ -4025,6 +4026,7 @@ CREATE POLICY "Allow authenticated users to insert their own broadcast_reads" ON
                         </div>
                     </div>
                     )}
+                    </div>
                 </div>
             </main>
         </div>

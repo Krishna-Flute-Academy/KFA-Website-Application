@@ -377,7 +377,7 @@ export default function TempClassManagePage() {
                     </button>
                 </header>
 
-                <div className="p-8 max-w-5xl mx-auto w-full space-y-8">
+                <div className="p-3 sm:p-6 md:p-8 max-w-7xl mx-auto w-full space-y-8">
                     <section className="bg-white dark:bg-slate-900 p-8 rounded-[2rem] border border-slate-200 dark:border-slate-800 shadow-sm relative overflow-hidden group">
                         <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:scale-110 transition-transform duration-700">
                             <Time className="size-32" />

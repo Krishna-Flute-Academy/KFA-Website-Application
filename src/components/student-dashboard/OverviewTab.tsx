@@ -609,7 +609,7 @@ export default function OverviewTab({
         const whatsappUrl = `https://wa.me/919836952545?text=${whatsappMessage}`;
 
         return (
-            <div className="space-y-6 max-w-5xl mx-auto animate-in fade-in duration-300 text-left pb-10">
+            <div className="space-y-6 w-full animate-in fade-in duration-300 text-left pb-10">
                 {/* 1. Hero Status Card */}
                 <div className={`rounded-3xl p-6 sm:p-8 border shadow-sm relative overflow-hidden ${
                     isPaused

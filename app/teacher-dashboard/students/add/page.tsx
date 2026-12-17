@@ -282,8 +282,8 @@ export default function AddStudentPage() {
                 <main className="flex-1 flex flex-col min-w-0">
                     <TeacherHeader title="Add Student" />
 
-                    <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-12">
-                        <div className="max-w-4xl mx-auto">
+                    <div className="flex-1 overflow-y-auto p-3 sm:p-6 md:p-8">
+                        <div className="max-w-4xl mx-auto w-full">
                             <div className="mb-6 sm:mb-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                                 <div>
                                     <nav className="flex items-center gap-2 text-sm text-slate-400 mb-2 sm:mb-3">

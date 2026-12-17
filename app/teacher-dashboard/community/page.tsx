@@ -158,7 +158,7 @@ export default function AdminCommunityPage() {
                     avatarUrl={teacherProfile?.profile_pic_url} 
                 />
 
-                <main className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl w-full mx-auto">
+                <main className="p-3 sm:p-6 md:p-8 space-y-6 max-w-7xl w-full mx-auto">
                     {/* Page Header */}
                     <div className="flex flex-wrap items-center justify-between gap-4">
                         <div>

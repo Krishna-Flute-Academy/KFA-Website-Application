@@ -631,8 +631,8 @@ export default function MeetingPage() {
         <div className="flex min-h-screen bg-[#f8f8f6] dark:bg-[#1a1608] font-sans">
             <TeacherSidebar teacherProfile={teacherProfile} handleLogout={handleLogout} />
 
-            <main className="flex-1 p-8 overflow-y-auto">
-                <div className="max-w-4xl mx-auto space-y-8">
+            <main className="flex-1 p-3 sm:p-6 md:p-8 overflow-y-auto">
+                <div className="max-w-7xl mx-auto w-full space-y-8">
                     {/* Header */}
                     <div className="flex items-center gap-4">
                         <button

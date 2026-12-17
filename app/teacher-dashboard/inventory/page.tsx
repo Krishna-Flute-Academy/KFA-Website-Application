@@ -2079,8 +2079,8 @@ export default function InventoryLibrary() {
                         <p className="text-xs font-semibold text-slate-400 uppercase tracking-widest animate-pulse">Loading Inventory Library...</p>
                     </div>
                 ) : (
-                    <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-5 min-w-0">
-                        <div className="max-w-7xl mx-auto space-y-4 animate-fadeIn text-left">
+                    <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 md:p-8 min-w-0">
+                        <div className="max-w-7xl mx-auto w-full space-y-4 animate-fadeIn text-left">
 
                             {/* ==================== VIEW S: SEARCH RESULTS ==================== */}
                             {hasSearch && (

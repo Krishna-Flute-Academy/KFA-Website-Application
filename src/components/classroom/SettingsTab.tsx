@@ -71,7 +71,7 @@ export default function SettingsTab({
     isSavingMetadata
 }: SettingsTabProps) {
     return (
-        <div className="max-w-4xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500 text-left">
+        <div className="w-full animate-in fade-in slide-in-from-bottom-4 duration-500 text-left">
             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
                 <div className="p-4 sm:p-6 md:p-8 border-b border-slate-200 dark:border-slate-800">
                     <h3 className="text-xl font-bold text-slate-900 dark:text-white">Classroom Settings</h3>

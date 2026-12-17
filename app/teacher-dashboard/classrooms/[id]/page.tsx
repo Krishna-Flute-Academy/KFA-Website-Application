@@ -46,6 +46,7 @@ import TaskCreateDialog from '../../../../src/components/teacher-dashboard/tasks
 
 // Tab components
 import OverviewTab from '../../../../src/components/classroom/OverviewTab';
+import EditCurriculumMaterialModal, { EditableCurriculumLesson } from '../../../../src/components/classroom/EditCurriculumMaterialModal';
 
 const TabLoadingFallback = () => (
     <div className="w-full py-16 flex flex-col items-center justify-center gap-3">
@@ -942,6 +943,7 @@ export default function ClassroomDashboardPage({
     const [curriculumSearchQuery, setCurriculumSearchQuery] = useState('');
     const [mediaPreview, setMediaPreview] = useState<{ type: string; url: string; title: string } | null>(null);
     const [selectedTopic, setSelectedTopic] = useState<any | null>(null);
+    const [editingCurriculumLesson, setEditingCurriculumLesson] = useState<EditableCurriculumLesson | null>(null);
 
     // Allocation Manager Drawer states
     const [isAllocationDrawerOpen, setIsAllocationDrawerOpen] = useState(false);
@@ -1783,7 +1785,7 @@ export default function ClassroomDashboardPage({
                     supabaseAuth.from('course_categories').select('*').order('category_order', { ascending: true }),
                     supabaseAuth.from('course_modules').select('*').order('module_number', { ascending: true }),
                     supabaseAuth.from('course_chapters').select('*').order('chapter_number', { ascending: true }),
-                    supabaseAuth.from('course_lessons').select('id, chapter_id, lesson_number, title, description, material_type, material_url, audio_url, bullet_points').order('lesson_number', { ascending: true }),
+                    supabaseAuth.from('course_lessons').select('id, chapter_id, lesson_number, title, description, material_type, material_url, audio_url, file_name, file_size, duration, link_url, bullet_points').order('lesson_number', { ascending: true }),
                     supabaseAuth.from('assignments').select('*').eq('classroom_id', classroomId).order('created_at', { ascending: false })
                 ]);
 
@@ -1887,7 +1889,7 @@ export default function ClassroomDashboardPage({
                         const [seedModules, seedChapters, seedLessons] = await Promise.all([
                             supabaseAuth.from('course_modules').select('*').order('module_number', { ascending: true }),
                             supabaseAuth.from('course_chapters').select('*').order('chapter_number', { ascending: true }),
-                            supabaseAuth.from('course_lessons').select('id, chapter_id, lesson_number, title, description, material_type, material_url, audio_url, bullet_points').order('lesson_number', { ascending: true })
+                            supabaseAuth.from('course_lessons').select('id, chapter_id, lesson_number, title, description, material_type, material_url, audio_url, file_name, file_size, duration, link_url, bullet_points').order('lesson_number', { ascending: true })
                         ]);
 
                         dbModulesData = seedModules.data || [];
@@ -6095,6 +6097,7 @@ export default function ClassroomDashboardPage({
                 )}
 
                 <div className="p-3 sm:p-6 md:p-8 w-full flex-1 overflow-y-auto custom-scrollbar">
+                    <div className="max-w-7xl mx-auto w-full">
                     {classroom?.is_live && !isMeetingView && (
                         <div className="mb-4 sm:mb-6 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border-l-4 border-[#ecb613] p-3.5 sm:p-4 rounded-r-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 shadow-sm animate-in fade-in">
                             <div className="flex items-center gap-3">
@@ -6246,6 +6249,7 @@ export default function ClassroomDashboardPage({
                             isUpdatingProgress={isUpdatingProgress}
                             getLessonPacingStatus={getLessonPacingStatus}
                             setSelectedTopic={setSelectedTopic}
+                            onEditTopic={(lesson) => setEditingCurriculumLesson(lesson)}
                             openAllocationDrawer={openAllocationDrawer}
                             livePreviewData={livePreviewData}
                             selectedStudentPermissions={selectedStudentPermissions}
@@ -6412,6 +6416,7 @@ export default function ClassroomDashboardPage({
                             isSavingMetadata={isSavingMetadata}
                         />
                     )}
+                    </div>
                 </div>
 
                 {/* ── MODALS & DRAWER LAYOUT ────────────────────────────────────────── */}
@@ -6623,7 +6628,15 @@ export default function ClassroomDashboardPage({
                                     </div>
                                 </div>
 
-                                <div className="px-6 py-4 bg-slate-50/50 dark:bg-slate-950/20 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-3 flex-shrink-0">
+                                <div className="px-6 py-4 bg-slate-50/50 dark:bg-slate-950/20 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 flex-shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick={() => setEditingCurriculumLesson(selectedTopic)}
+                                        className="px-4 py-2.5 bg-[#ecb613] hover:bg-amber-500 text-slate-950 font-black rounded-xl text-xs transition-colors inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
+                                    >
+                                        <Edit3 className="w-3.5 h-3.5" />
+                                        Edit Material (Syncs to Inventory)
+                                    </button>
                                     <button 
                                         onClick={() => setSelectedTopic(null)} 
                                         className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold rounded-xl text-xs transition-colors tracking-wider uppercase cursor-pointer"
@@ -6635,6 +6648,21 @@ export default function ClassroomDashboardPage({
                         </div>
                     );
                 })()}
+
+                {/* 2B. EDIT CURRICULUM MATERIAL MODAL (Syncs directly to master Inventory Library) */}
+                <EditCurriculumMaterialModal
+                    lesson={editingCurriculumLesson}
+                    onClose={() => setEditingCurriculumLesson(null)}
+                    onSaved={(updatedLesson) => {
+                        setCourseLessons(prev => prev.map(l => l.id === updatedLesson.id ? { ...l, ...updatedLesson } : l));
+                        setSelectedTopic((prev: any) => prev && prev.id === updatedLesson.id ? { ...prev, ...updatedLesson } : prev);
+                        setMessageNotification({
+                            text: 'Material updated & synced to Inventory Library!',
+                            type: 'success'
+                        });
+                        setTimeout(() => setMessageNotification(null), 4000);
+                    }}
+                />
 
                 {/* 3. ALLOCATE FROM INVENTORY SLIDING DRAWER */}
                 {isInventoryDrawerOpen && (

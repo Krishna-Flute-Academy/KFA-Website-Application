@@ -1720,7 +1720,8 @@ export default function TeacherDashboardContainer() {
                         userName={teacherProfile?.name}
                     />
 
-                    <div className="p-3 sm:p-6 md:p-8 space-y-6 sm:space-y-8 w-full flex-1">
+                    <div className="p-3 sm:p-6 md:p-8 w-full flex-1">
+                        <div className="max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
                         {/* Stats Widgets */}
                         <StatsSummary 
                             stats={stats} 
@@ -1804,6 +1805,7 @@ export default function TeacherDashboardContainer() {
                                     handleDeleteNote={handleDeleteNote}
                                 />
                             </section>
+                        </div>
                         </div>
                     </div>
                 </main>

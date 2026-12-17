@@ -5,7 +5,7 @@ import AcademyPolicies from '../AcademyPolicies';
 
 export default function PoliciesTab() {
     return (
-        <div className="p-6 md:p-8 space-y-6">
+        <div className="space-y-6 w-full animate-in fade-in duration-300">
             <AcademyPolicies />
         </div>
     );

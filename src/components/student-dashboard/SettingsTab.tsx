@@ -145,7 +145,7 @@ export default function SettingsTab({ profile, refreshData }: SettingsTabProps) 
     };
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-300 text-left max-w-4xl mx-auto">
+        <div className="space-y-6 w-full animate-in fade-in duration-300 text-left">
             {/* Header info */}
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xs relative overflow-hidden">
                 <div className="absolute right-4 top-4 text-amber-500/10">

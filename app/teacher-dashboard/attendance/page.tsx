@@ -3651,7 +3651,8 @@ function AttendancePageContent() {
                     backLink={teacherProfile?.role === 'admin' ? '/admin-dashboard' : '/teacher-dashboard'}
                 />
 
-                <div className="p-3 sm:p-6 space-y-4 sm:space-y-6 w-full flex-1 overflow-y-auto">
+                <div className="p-3 sm:p-6 md:p-8 w-full flex-1 overflow-y-auto">
+                    <div className="max-w-7xl mx-auto w-full space-y-4 sm:space-y-6">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                         <div>
                             <h1 className="admin-page-title">Attendance Management</h1>
@@ -6032,6 +6033,7 @@ function AttendancePageContent() {
 
                         </div>
 
+                    </div>
                     </div>
                 </div>
             </main>

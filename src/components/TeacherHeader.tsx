@@ -200,7 +200,7 @@ export default function TeacherHeader({
 
     return (
         <header className="min-h-14 md:min-h-16 h-auto md:h-16 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md sticky top-0 z-30 flex flex-col justify-center">
-            <div className="w-full h-14 md:h-16 flex items-center justify-between gap-2 px-3 sm:px-4 md:px-8">
+            <div className="w-full h-14 md:h-16 flex items-center justify-between gap-2 px-3 sm:px-6 md:px-8">
                 <div className="flex items-center gap-2 md:gap-4 flex-1 min-w-0">
                     <button
                         onClick={() => window.dispatchEvent(new CustomEvent('kfa-toggle-sidebar'))}

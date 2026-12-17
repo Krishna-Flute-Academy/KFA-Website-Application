@@ -1667,6 +1667,7 @@ export default function ClassroomsPage() {
                 />
 
                 <div className="p-3 sm:p-6 md:p-8 w-full flex-1 overflow-y-auto">
+                    <div className="max-w-7xl mx-auto w-full">
                     <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 sm:mb-8 gap-3 sm:gap-4">
                         <div>
                             <h1 className="admin-page-title">Classroom Management</h1>
@@ -3030,6 +3031,7 @@ export default function ClassroomsPage() {
                                 </div>
                         </>
                     )}
+                    </div>
                 </div>
                 {/* Floating bulk actions bar */}
                 {selectedIds.length > 0 && teacherProfile?.role === 'admin' && (

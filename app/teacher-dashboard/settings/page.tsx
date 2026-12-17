@@ -200,7 +200,8 @@ export default function TeacherSettingsPage() {
                         <p className="text-xs font-semibold text-slate-400 uppercase tracking-widest animate-pulse">Loading Settings...</p>
                     </div>
                 ) : (
-                    <div className="flex-1 overflow-y-auto p-3 sm:p-6 md:p-8 space-y-6 max-w-5xl">
+                    <div className="flex-1 overflow-y-auto p-3 sm:p-6 md:p-8">
+                        <div className="max-w-7xl mx-auto w-full space-y-6">
                         {/* Admin Notification Controls */}
                         {isAdmin && (
                             <div className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm border border-slate-200/60 dark:border-slate-800 text-left">
@@ -312,6 +313,7 @@ export default function TeacherSettingsPage() {
                         )}
 
                         <SettingsTab profile={teacherProfile} refreshData={refreshData} />
+                        </div>
                     </div>
                 )}
             </main>
