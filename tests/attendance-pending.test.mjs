@@ -456,3 +456,132 @@ test('15. BR-22: Holiday with Alternative Scheduled -> pending until alternative
     });
     assert.equal(markedResult.length, 0, 'Once alternative class is scheduled AND attendance is marked, session must not be pending');
 });
+
+test('16. Student rescheduled out to another slot (missed_session_date / [MissedDate:...]) → NOT shown as pending', () => {
+    const fixedNow = new Date('2026-12-17T07:13:00+05:30');
+    const base = {
+        fromDate: '2026-12-15',
+        toDate: '2026-12-17',
+        classrooms: [
+            { id: 'cls-tue', name: 'Tuesday Slot 3 (Online - 7:30 PM)' },
+            { id: 'cls-fri', name: 'Friday Slot 2 (Online - 8 AM)' }
+        ],
+        batchSchedules: [
+            { classroom_id: 'cls-tue', day_of_week: 2, start_time: '19:30:00', end_time: '20:30:00' }
+        ],
+        temporaryClasses: [],
+        permanentStudents: [
+            { classroom_id: 'cls-tue', student_id: 'st-kruthika', joined_at: '2026-08-01', users: { name: 'Kruthika', status: 'active' } },
+            { classroom_id: 'cls-tue', student_id: 'st-manve', joined_at: '2026-08-01', users: { name: 'Manvethakshai', status: 'active' } }
+        ],
+        sessionOverrides: [],
+        attendanceRows: [
+            { student_id: 'st-manve', classroom_id: 'cls-tue', date: '2026-12-15', status: 'present' }
+        ],
+        coveredAttendanceRows: [],
+        referenceNow: fixedNow
+    };
+
+    // Rescheduled out via missed_session_date to Friday 18 Dec (outside toDate)
+    const viaMissedDateCol = derivePendingAttendanceSessions({
+        ...base,
+        rescheduledOutOverrides: [
+            {
+                student_id: 'st-kruthika',
+                target_classroom_id: 'cls-fri',
+                override_date: '2026-12-18',
+                missed_session_date: '2026-12-15',
+                booking_status: 'confirmed',
+                created_at: '2026-12-15T10:00:00Z'
+            }
+        ]
+    });
+    assert.equal(viaMissedDateCol.length, 0, 'Rescheduled-out student must not be flagged as attendance pending');
+
+    // Rescheduled out via [MissedDate:YYYY-MM-DD] tag in reason
+    const viaReasonTag = derivePendingAttendanceSessions({
+        ...base,
+        rescheduledOutOverrides: [
+            {
+                student_id: 'st-kruthika',
+                target_classroom_id: 'cls-fri',
+                override_date: '2026-12-18',
+                missed_session_date: null,
+                reason: '[MissedDate:2026-12-15] Rescheduled makeup session',
+                booking_status: 'confirmed',
+                created_at: '2026-12-15T10:00:00Z'
+            }
+        ]
+    });
+    assert.equal(viaReasonTag.length, 0, 'Rescheduled-out student tagged in reason must not be flagged as pending');
+
+    // Cancelled override should NOT excuse the student
+    const cancelledOverride = derivePendingAttendanceSessions({
+        ...base,
+        rescheduledOutOverrides: [
+            {
+                student_id: 'st-kruthika',
+                target_classroom_id: 'cls-fri',
+                override_date: '2026-12-18',
+                missed_session_date: '2026-12-15',
+                booking_status: 'cancelled',
+                created_at: '2026-12-15T10:00:00Z'
+            }
+        ]
+    });
+    assert.equal(cancelledOverride.length, 1, 'Cancelled reschedule must still show student as pending');
+    assert.equal(cancelledOverride[0].pendingStudents[0].studentId, 'st-kruthika');
+
+    // Superseded by a newer incoming override back into the same class -> still pending
+    const superseded = derivePendingAttendanceSessions({
+        ...base,
+        sessionOverrides: [
+            {
+                student_id: 'st-kruthika',
+                target_classroom_id: 'cls-tue',
+                override_date: '2026-12-15',
+                booking_status: 'confirmed',
+                created_at: '2026-12-15T12:00:00Z',
+                users: { name: 'Kruthika', status: 'active' }
+            }
+        ],
+        rescheduledOutOverrides: [
+            {
+                student_id: 'st-kruthika',
+                target_classroom_id: 'cls-fri',
+                override_date: '2026-12-18',
+                missed_session_date: '2026-12-15',
+                booking_status: 'confirmed',
+                created_at: '2026-12-15T10:00:00Z'
+            }
+        ]
+    });
+    assert.equal(superseded.length, 1, 'Reschedule superseded by newer incoming override must still be pending');
+    assert.equal(superseded[0].pendingStudents[0].studentId, 'st-kruthika');
+});
+
+test('17. Student with approved leave request → counted as excused, NOT shown as pending', () => {
+    const fixedNow = new Date('2026-12-17T07:13:00+05:30');
+    const result = derivePendingAttendanceSessions({
+        fromDate: '2026-12-15',
+        toDate: '2026-12-17',
+        classrooms: [{ id: 'cls-tue', name: 'Tuesday Slot 3 (Online - 7:30 PM)' }],
+        batchSchedules: [{ classroom_id: 'cls-tue', day_of_week: 2, start_time: '19:30:00', end_time: '20:30:00' }],
+        temporaryClasses: [],
+        permanentStudents: [
+            { classroom_id: 'cls-tue', student_id: 'st-kruthika', joined_at: '2026-08-01', users: { name: 'Kruthika', status: 'active' } },
+            { classroom_id: 'cls-tue', student_id: 'st-manve', joined_at: '2026-08-01', users: { name: 'Manvethakshai', status: 'active' } }
+        ],
+        sessionOverrides: [],
+        approvedLeaves: [
+            { student_id: 'st-kruthika', classroom_id: 'cls-tue', class_date: '2026-12-15', status: 'approved' }
+        ],
+        attendanceRows: [
+            { student_id: 'st-manve', classroom_id: 'cls-tue', date: '2026-12-15', status: 'present' }
+        ],
+        coveredAttendanceRows: [],
+        referenceNow: fixedNow
+    });
+
+    assert.equal(result.length, 0, 'Approved leave must count student as marked/excused and not pending');
+});

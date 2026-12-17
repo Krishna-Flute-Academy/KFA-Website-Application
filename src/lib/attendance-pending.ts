@@ -95,6 +95,8 @@ export function derivePendingAttendanceSessions(params: {
     temporaryClasses: any[];
     permanentStudents: any[]; // classroom_students rows with joined_at & users
     sessionOverrides: any[];  // session_student_overrides rows
+    rescheduledOutOverrides?: any[]; // session_student_overrides rows referencing missed_session_date in range
+    approvedLeaves?: any[]; // approved leave_requests rows in range
     attendanceRows: any[];    // physical attendance rows in range
     coveredAttendanceRows: any[]; // on_behalf_of_date rows mapped to range
     classroomHolidays?: any[]; // active classroom_holidays rows
@@ -108,6 +110,8 @@ export function derivePendingAttendanceSessions(params: {
         temporaryClasses,
         permanentStudents,
         sessionOverrides,
+        rescheduledOutOverrides = [],
+        approvedLeaves = [],
         attendanceRows,
         coveredAttendanceRows,
         classroomHolidays = [],
@@ -174,17 +178,90 @@ export function derivePendingAttendanceSessions(params: {
         permByClass.set(s.classroom_id, list);
     });
 
-    // 3. Index overrides by `${target_classroom_id}_${override_date}`
+    // 3. Index active incoming overrides by `${target_classroom_id}_${override_date}`
+    //    and track latest incoming created_at per `${student_id}_${target_classroom_id}_${override_date}`
     const overridesByClassDate = new Map<string, any[]>();
+    const incomingOverrideCreatedAtMap = new Map<string, string>();
     (sessionOverrides || []).forEach(o => {
+        const bStatus = (o.booking_status || '').toLowerCase();
+        if (bStatus === 'cancelled' || bStatus === 'expired') return;
         if (o.target_classroom_id && o.override_date) {
-            const cleanDate = o.override_date.split('T')[0];
+            const cleanDate = String(o.override_date).split('T')[0];
             const key = `${o.target_classroom_id}_${cleanDate}`;
             const list = overridesByClassDate.get(key) || [];
             list.push(o);
             overridesByClassDate.set(key, list);
+
+            if (o.student_id) {
+                const incomingKey = `${o.student_id}_${o.target_classroom_id}_${cleanDate}`;
+                const ts = o.created_at || '';
+                const existingTs = incomingOverrideCreatedAtMap.get(incomingKey);
+                if (!existingTs || ts > existingTs) {
+                    incomingOverrideCreatedAtMap.set(incomingKey, ts);
+                }
+            }
         }
     });
+
+    // 3b. Index active rescheduled-out overrides by `${student_id}_${missedDate}`
+    //     Matching Calendar view: students rescheduled out of a missed session date are locked as 'excused'.
+    const rescheduledOutMap = new Map<string, { target_classroom_id: string; override_date: string; created_at: string | null }>();
+    const indexRescheduledOut = (o: any) => {
+        if (!o || !o.student_id || !o.target_classroom_id) return;
+        const bStatus = (o.booking_status || '').toLowerCase();
+        if (bStatus === 'cancelled' || bStatus === 'expired') return;
+        const resolvedMissedDate = o.missed_session_date
+            ? String(o.missed_session_date).split('T')[0]
+            : (typeof o.reason === 'string'
+                ? (o.reason.match(/\[MissedDate:(\d{4}-\d{2}-\d{2})\]/)?.[1] || null)
+                : null);
+        if (!resolvedMissedDate) return;
+
+        const cleanOverrideDate = o.override_date ? String(o.override_date).split('T')[0] : '';
+        const key = `${o.student_id}_${resolvedMissedDate}`;
+        const ts = o.created_at || '';
+        const existing = rescheduledOutMap.get(key);
+        if (!existing || ts > (existing.created_at || '')) {
+            rescheduledOutMap.set(key, {
+                target_classroom_id: o.target_classroom_id,
+                override_date: cleanOverrideDate,
+                created_at: o.created_at || null
+            });
+        }
+    };
+    (sessionOverrides || []).forEach(indexRescheduledOut);
+    (rescheduledOutOverrides || []).forEach(indexRescheduledOut);
+
+    // 3c. Index approved leave_requests by student + date (and optional classroom_id)
+    const approvedLeaveAnyRoomSet = new Set<string>();
+    const approvedLeaveByRoomSet = new Set<string>();
+    (approvedLeaves || []).forEach(lv => {
+        if (!lv || !lv.student_id || !lv.class_date) return;
+        if (lv.status && String(lv.status).toLowerCase() !== 'approved') return;
+        const cleanDate = String(lv.class_date).split('T')[0];
+        if (lv.classroom_id) {
+            approvedLeaveByRoomSet.add(`${lv.student_id}_${lv.classroom_id}_${cleanDate}`);
+        } else {
+            approvedLeaveAnyRoomSet.add(`${lv.student_id}_${cleanDate}`);
+        }
+    });
+
+    const hasApprovedLeave = (studentId: string, classroomId: string, dateStr: string): boolean => {
+        return (
+            approvedLeaveAnyRoomSet.has(`${studentId}_${dateStr}`) ||
+            approvedLeaveByRoomSet.has(`${studentId}_${classroomId}_${dateStr}`)
+        );
+    };
+
+    const isRescheduledOut = (studentId: string, classroomId: string, dateStr: string, isMakeup?: boolean): boolean => {
+        if (isMakeup) return false;
+        const outRes = rescheduledOutMap.get(`${studentId}_${dateStr}`);
+        if (!outRes) return false;
+        if (outRes.target_classroom_id === classroomId && outRes.override_date === dateStr) return false;
+        const incomingAt = incomingOverrideCreatedAtMap.get(`${studentId}_${classroomId}_${dateStr}`);
+        const supersededByIncoming = Boolean(incomingAt && (!outRes.created_at || incomingAt > outRes.created_at));
+        return !supersededByIncoming;
+    };
 
     // 4. Generate all calendar dates in range [fromDate, effectiveToDate]
     const dateList: string[] = [];
@@ -290,8 +367,15 @@ export function derivePendingAttendanceSessions(params: {
             const altPhysicalStatus = altDateStr
                 ? physicalAttMap.get(`${st.studentId}_${room.id}_${altDateStr}`)
                 : undefined;
+            const holExcusedStatus = physicalAttMap.get(`${st.studentId}_${room.id}_${holDateStr}`) === 'excused';
+            const leaveExcused =
+                hasApprovedLeave(st.studentId, room.id, holDateStr) ||
+                Boolean(altDateStr && hasApprovedLeave(st.studentId, room.id, altDateStr));
+            const rescheduledExcused =
+                isRescheduledOut(st.studentId, room.id, holDateStr, st.isMakeup) ||
+                Boolean(altDateStr && isRescheduledOut(st.studentId, room.id, altDateStr, st.isMakeup));
 
-            if (coveredStatus || altPhysicalStatus) {
+            if (coveredStatus || altPhysicalStatus || holExcusedStatus || leaveExcused || rescheduledExcused) {
                 markedCount++;
             } else {
                 pendingList.push({
@@ -413,10 +497,13 @@ export function derivePendingAttendanceSessions(params: {
                 }
             });
 
-            // Add makeup / guest overrides
+            // Add makeup / guest overrides (without duplicating permanent roster students)
+            const expectedStudentIds = new Set(expectedStudents.map(s => s.studentId));
             const overrides = overridesByClassDate.get(`${room.id}_${dateStr}`) || [];
             overrides.forEach(o => {
+                if (expectedStudentIds.has(o.student_id)) return;
                 if (isStudentOperationallyActive(o.users?.status)) {
+                    expectedStudentIds.add(o.student_id);
                     expectedStudents.push({
                         studentId: o.student_id,
                         name: o.users?.name || 'Unknown Student',
@@ -435,8 +522,10 @@ export function derivePendingAttendanceSessions(params: {
             for (const st of expectedStudents) {
                 const physicalStatus = physicalAttMap.get(`${st.studentId}_${room.id}_${dateStr}`);
                 const coveredStatus = coveredAttMap.get(`${st.studentId}_${dateStr}`);
+                const leaveExcused = hasApprovedLeave(st.studentId, room.id, dateStr);
+                const rescheduledExcused = isRescheduledOut(st.studentId, room.id, dateStr, st.isMakeup);
 
-                if (physicalStatus || coveredStatus) {
+                if (physicalStatus || coveredStatus || leaveExcused || rescheduledExcused) {
                     markedCount++;
                 } else {
                     pendingList.push({
@@ -516,8 +605,9 @@ export function derivePendingAttendanceSessions(params: {
             for (const st of expectedStudents) {
                 const physicalStatus = physicalAttMap.get(`${st.studentId}_${tcRoomId}_${dateStr}`);
                 const coveredStatus = coveredAttMap.get(`${st.studentId}_${dateStr}`);
+                const leaveExcused = hasApprovedLeave(st.studentId, tcRoomId, dateStr);
 
-                if (physicalStatus || coveredStatus) {
+                if (physicalStatus || coveredStatus || leaveExcused) {
                     markedCount++;
                 } else {
                     pendingList.push({

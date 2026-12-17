@@ -2989,16 +2989,26 @@ function AttendancePageContent() {
                 return;
             }
 
-            const [permRes, overridesRes, attRes, coveredRes, holidaysRes] = await Promise.all([
+            const [permRes, overridesRes, rescheduledOutRes, approvedLeavesRes, attRes, coveredRes, holidaysRes] = await Promise.all([
                 supabaseAuth
                     .from('classroom_students')
                     .select('classroom_id, student_id, joined_at, users!student_id(name, profile_pic_url, teacher_id, status, join_date, created_at)')
                     .in('classroom_id', roomIds),
                 supabaseAuth
                     .from('session_student_overrides')
-                    .select('id, student_id, target_classroom_id, override_date, missed_session_date, reason, users!student_id(name, profile_pic_url, teacher_id, status)')
+                    .select('id, student_id, target_classroom_id, override_date, missed_session_date, reason, booking_status, created_at, users!student_id(name, profile_pic_url, teacher_id, status)')
                     .gte('override_date', fromDate)
                     .lte('override_date', toDate),
+                supabaseAuth
+                    .from('session_student_overrides')
+                    .select('id, student_id, target_classroom_id, override_date, missed_session_date, reason, booking_status, created_at')
+                    .or(`and(missed_session_date.gte.${fromDate},missed_session_date.lte.${toDate}),reason.ilike.%[MissedDate:%`),
+                supabaseAuth
+                    .from('leave_requests')
+                    .select('student_id, classroom_id, class_date, status')
+                    .eq('status', 'approved')
+                    .gte('class_date', fromDate)
+                    .lte('class_date', toDate),
                 supabaseAuth
                     .from('attendance')
                     .select('id, student_id, classroom_id, date, status, on_behalf_of_date')
@@ -3031,6 +3041,8 @@ function AttendancePageContent() {
                 temporaryClasses,
                 permanentStudents: permRes.data || [],
                 sessionOverrides: overridesRes.data || [],
+                rescheduledOutOverrides: rescheduledOutRes.data || [],
+                approvedLeaves: approvedLeavesRes.data || [],
                 attendanceRows: attRes.data || [],
                 coveredAttendanceRows: coveredRes.data || [],
                 classroomHolidays: holidaysRes.data || []
