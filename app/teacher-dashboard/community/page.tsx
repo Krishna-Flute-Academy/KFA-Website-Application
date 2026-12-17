@@ -158,7 +158,7 @@ export default function AdminCommunityPage() {
                     avatarUrl={teacherProfile?.profile_pic_url} 
                 />
 
-                <main className="p-3 sm:p-6 md:p-8 space-y-6 max-w-7xl w-full mx-auto">
+                <main className="p-3 sm:p-5 lg:p-6 space-y-6 max-w-[1680px] w-full mx-auto">
                     {/* Page Header */}
                     <div className="flex flex-wrap items-center justify-between gap-4">
                         <div>
@@ -197,7 +197,7 @@ export default function AdminCommunityPage() {
                     </div>
 
                     {/* Stats Overview */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
                         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-1">
                             <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Posts</div>
                             <div className="text-2xl font-black text-slate-900">{discussions.length}</div>

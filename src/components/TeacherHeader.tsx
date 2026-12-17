@@ -204,7 +204,7 @@ export default function TeacherHeader({
                 <div className="flex items-center gap-2 md:gap-4 flex-1 min-w-0">
                     <button
                         onClick={() => window.dispatchEvent(new CustomEvent('kfa-toggle-sidebar'))}
-                        className="md:hidden size-10 -ml-1.5 flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+                        className="lg:hidden size-10 -ml-1.5 flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
                         aria-label="Toggle Menu"
                     >
                         <span className="material-symbols-outlined text-2xl select-none">menu</span>

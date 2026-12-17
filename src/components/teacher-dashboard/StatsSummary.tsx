@@ -82,7 +82,7 @@ export default function StatsSummary({
     ];
 
     return (
-        <section className={`grid grid-cols-2 ${isAdmin ? 'lg:grid-cols-2 2xl:grid-cols-4' : 'sm:grid-cols-3'} gap-3 sm:gap-4 md:gap-5 w-full`}>
+        <section className={`grid grid-cols-2 ${isAdmin ? 'xl:grid-cols-4' : 'sm:grid-cols-3'} gap-3 sm:gap-4 md:gap-5 w-full`}>
             {statsList.map((stat, i) => (
                 <Link 
                     key={i} 

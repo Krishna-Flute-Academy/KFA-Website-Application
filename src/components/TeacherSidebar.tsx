@@ -707,19 +707,19 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
 
     return (
         <>
-            {/* Sidebar Overlay Backdrop for Mobile */}
+            {/* Sidebar Overlay Backdrop for Mobile & Tablet */}
             {isOpen && (
                 <div 
-                    className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs md:hidden"
+                    className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs lg:hidden"
                     onClick={() => setIsOpen(false)}
                 />
             )}
             <aside className={`
-                w-[85vw] max-w-[300px] md:w-72 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col shrink-0
-                fixed md:sticky top-0 left-0 h-[100dvh] md:h-screen z-50 transition-transform duration-300 md:translate-x-0
-                ${isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
+                w-[85vw] max-w-[280px] lg:w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col shrink-0
+                fixed lg:sticky top-0 left-0 h-[100dvh] lg:h-screen z-50 transition-transform duration-300 lg:translate-x-0
+                ${isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
             `}>
-            <div className="px-5 py-4 flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 md:border-b-0">
+            <div className="px-5 py-4 flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 lg:border-b-0">
                 <div className="flex flex-col justify-center">
                     <h1 className="font-black text-xl leading-tight text-slate-950 dark:text-white select-none">
                         {userRole === 'admin' ? 'Music Admin' : 'Teacher Portal'}
@@ -730,7 +730,7 @@ export default function TeacherSidebar({ teacherProfile, handleLogout }: Teacher
                 </div>
                 <button 
                     onClick={() => setIsOpen(false)}
-                    className="md:hidden size-10 flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    className="lg:hidden size-10 flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                     aria-label="Close Sidebar"
                 >
                     <span className="material-symbols-outlined select-none text-xl">close</span>

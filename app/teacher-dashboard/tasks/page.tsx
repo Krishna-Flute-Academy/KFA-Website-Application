@@ -1407,7 +1407,7 @@ export default function TaskReviewPage() {
                     backLink={teacherProfile?.role === 'admin' ? '/admin-dashboard' : '/teacher-dashboard'}
                 />
 
-                <div className="p-3 sm:p-6 md:p-8 space-y-4 max-w-7xl w-full mx-auto flex-1">
+                <div className="p-3 sm:p-5 lg:p-6 space-y-4 max-w-[1680px] w-full mx-auto flex-1">
                     {/* Top Action Header Bar */}
                     <div className="flex items-center justify-between gap-3 flex-wrap">
                         <div>

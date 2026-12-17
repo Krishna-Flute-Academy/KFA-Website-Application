@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseAuth } from '../../../src/lib/supabase-auth';
-import { Loader2, Plus, Calendar, Clock, DollarSign, Users, AlertTriangle, AlertCircle, ShieldCheck, Mail, History, Send, Check, Trash2, Download, FileSpreadsheet, TrendingUp, BarChart3, Shield } from 'lucide-react';
+import { Loader2, Plus, Calendar, Clock, DollarSign, Users, AlertTriangle, AlertCircle, ShieldCheck, Mail, History, Send, Check, Trash2, Download, FileSpreadsheet, TrendingUp, BarChart3, Shield, Columns3 } from 'lucide-react';
 import TeacherSidebar from '../../../src/components/TeacherSidebar';
 import TeacherHeader from '../../../src/components/TeacherHeader';
 import { getStudentFeeStatus, calculateClassesAdded, getStudentBillingCycle, calculateStudentFeeCycleMetrics, getStudentFeeCycleLedger, StudentFeeCycleMetrics, FeeCycleLedgerReport } from '../../../src/lib/fee-utils';
@@ -12,7 +12,15 @@ import FeeCycleLedgerModal from '../../../src/components/teacher-dashboard/fees/
 import { StudentAttendanceModal } from '../../../src/components/teacher-dashboard/attendance/StudentAttendanceModal';
 import HistoricalReconciliationReviewModal from '../../../src/components/teacher-dashboard/fees/HistoricalReconciliationReviewModal';
 import StudentProfilePopupModal from '../../../src/components/teacher-dashboard/students/StudentProfilePopupModal';
-import { exportFeesCSV } from '../../../src/lib/csv-export';
+import { exportCustomFeesCSV } from '../../../src/lib/csv-export';
+import FeesColumnManagerModal, {
+    FeesColumnConfig,
+    DEFAULT_FEES_COLUMNS,
+    BUILTIN_COLUMN_MAP,
+    loadSavedFeesColumns,
+    saveFeesColumns,
+    formatDayOfMonth
+} from '../../../src/components/teacher-dashboard/fees/FeesColumnManagerModal';
 
 interface StudentFeesData {
     id: string;
@@ -93,6 +101,19 @@ export default function FeesManagementDashboard() {
     const [selectedMonthValue, setSelectedMonthValue] = useState<string>('current_month');
     const [customStartDate, setCustomStartDate] = useState<string>('');
     const [customEndDate, setCustomEndDate] = useState<string>('');
+
+    // Customizable Table & CSV Columns State (persisted in localStorage)
+    const [tableColumns, setTableColumns] = useState<FeesColumnConfig[]>(DEFAULT_FEES_COLUMNS);
+    const [showColumnManager, setShowColumnManager] = useState(false);
+
+    useEffect(() => {
+        setTableColumns(loadSavedFeesColumns());
+    }, []);
+
+    const handleColumnsChange = useCallback((next: FeesColumnConfig[]) => {
+        setTableColumns(next);
+        saveFeesColumns(next);
+    }, []);
 
     const [currentPage, setCurrentPage] = useState(1);
     const ITEMS_PER_PAGE = 8;
@@ -1478,7 +1499,7 @@ export default function FeesManagementDashboard() {
                     />
 
                     <div className="flex-1 overflow-y-auto p-3 sm:p-6 md:p-8">
-                        <div className="max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
+                        <div className="max-w-[1680px] mx-auto w-full space-y-6 sm:space-y-8">
                             
                             {/* Header Section */}
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1486,7 +1507,16 @@ export default function FeesManagementDashboard() {
                                     <h1 className="admin-page-title">Fees Dashboard</h1>
                                     <p className="admin-page-subtitle">Track joining dates, collection cycles, payments history, and prepaid class balances.</p>
                                 </div>
-                                <div className="flex items-center gap-3 shrink-0">
+                                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowColumnManager(true)}
+                                        className="flex items-center gap-2 px-3.5 py-2.5 bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold rounded-xl text-xs shadow-xs transition-all cursor-pointer border border-slate-200 dark:border-slate-700 shrink-0"
+                                        title="Add, remove, rename, or reorder table & CSV columns"
+                                    >
+                                        <Columns3 className="size-4 text-[#b45309] dark:text-[#ecb613]" />
+                                        <span>Columns ({tableColumns.length})</span>
+                                    </button>
                                     <button
                                         onClick={() => {
                                             const statusTextMap: Record<string, string> = {
@@ -1498,23 +1528,68 @@ export default function FeesManagementDashboard() {
                                                 good: 'Good Standing'
                                             };
                                             const { startDateStr, endDateStr } = statsSummary;
-                                            const studentsForExport = students.map(s => {
+                                            const headers = tableColumns.map(col => col.label);
+                                            const rows = filteredStudents.map(s => {
                                                 const studentPaymentsInPeriod = payments.filter(p => {
                                                     if (p.student_id !== s.id) return false;
                                                     const pDate = p.payment_date ? p.payment_date.split('T')[0] : '';
                                                     return pDate >= startDateStr && pDate <= endDateStr;
                                                 });
                                                 const collectedInPeriod = studentPaymentsInPeriod.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-                                                return {
-                                                    ...s,
-                                                    statusLabel: statusTextMap[getStudentStatus(s)] || 'Good Standing',
-                                                    collectedInPeriod
-                                                };
+                                                const inPeriod = periodPaymentsMap.get(s.id) || [];
+                                                const latestP = inPeriod[0];
+                                                const metrics = studentMetricsMap[s.id];
+                                                const remCredits = metrics !== undefined ? (metrics.creditsRemaining ?? metrics.classesAvailable) : (s.fees_classes_paid ?? 0);
+                                                const stStatus = getStudentStatus(s);
+
+                                                return tableColumns.map(col => {
+                                                    if (col.kind === 'custom') {
+                                                        return col.defaultValue || '';
+                                                    }
+                                                    switch (col.id) {
+                                                        case 'student':
+                                                            return s.name || 'Unassigned';
+                                                        case 'batch':
+                                                            return s.batch_name || 'Unassigned';
+                                                        case 'email':
+                                                            return s.email || '';
+                                                        case 'phone':
+                                                            return s.phone || '';
+                                                        case 'join_date':
+                                                            return s.join_date
+                                                                ? new Date(s.join_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                                                                : 'N/A';
+                                                        case 'payment_received':
+                                                            if (!latestP) return 'No payment in period';
+                                                            return `${new Date(latestP.payment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} - ₹${Number(latestP.amount).toLocaleString('en-IN')} (${latestP.payment_method})${latestP.status === 'pending_approval' ? ' • Pending' : ''}`;
+                                                        case 'collected_in_period':
+                                                            return collectedInPeriod;
+                                                        case 'billing_plan':
+                                                            return s.fees_basis === 'monthly' ? 'Monthly' : 'Class Basis';
+                                                        case 'prepaid_credits':
+                                                            return remCredits;
+                                                        case 'next_due_date':
+                                                            if (s.fees_amount <= 0) return 'Setup Required';
+                                                            if (remCredits > 0) return remCredits === 1 ? 'After 1 class' : `After ${remCredits} classes`;
+                                                            if (remCredits === 0) return 'Fee Due';
+                                                            return 'Payment Overdue';
+                                                        case 'collection_day':
+                                                            return s.fees_basis === 'monthly'
+                                                                ? formatDayOfMonth(s.fees_collection_date)
+                                                                : 'N/A';
+                                                        case 'standard_amount':
+                                                            return s.fees_amount || 0;
+                                                        case 'status':
+                                                            return statusTextMap[stStatus] || 'Good Standing';
+                                                        default:
+                                                            return '';
+                                                    }
+                                                });
                                             });
-                                            exportFeesCSV(studentsForExport, periodDisplayTitle);
+                                            exportCustomFeesCSV(headers, rows, periodDisplayTitle);
                                         }}
                                         className="flex items-center gap-2 px-4 py-2.5 bg-[#ecb613] hover:bg-[#d9a40e] text-slate-950 font-black rounded-xl text-xs shadow-sm transition-all cursor-pointer border border-[#d9a40e] shrink-0"
-                                        title="Export Fees Report to CSV File"
+                                        title="Export visible columns in current order to CSV"
                                     >
                                         <Download className="size-4" />
                                         <span>Export CSV Report</span>
@@ -1607,7 +1682,7 @@ export default function FeesManagementDashboard() {
                             </div>
 
                             {/* Stats Cards */}
-                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+                            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-5">
                                 <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-5">
                                     <div className="size-12 rounded-xl bg-kfa-gold-100 dark:bg-kfa-gold-800/30 flex items-center justify-center text-kfa-gold dark:text-kfa-gold-dark">
                                         <DollarSign className="size-6" />
@@ -1702,11 +1777,20 @@ export default function FeesManagementDashboard() {
                                             />
                                         </div>
                                         
-                                        {/* Sort indicator & Reset button */}
-                                        <div className="flex items-center gap-3">
+                                        {/* Sort indicator, Customize Columns & Reset button */}
+                                        <div className="flex items-center gap-2.5 flex-wrap">
                                             <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 hidden sm:block">
                                                 Sorting by: <span className="font-bold text-slate-800 dark:text-slate-200 capitalize">{sortField.replace('_', ' ')} ({sortOrder.toUpperCase()})</span>
                                             </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowColumnManager(true)}
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-amber-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold transition-all border border-slate-200 dark:border-slate-700 shrink-0 cursor-pointer"
+                                                title="Customize visible columns & order"
+                                            >
+                                                <Columns3 className="size-3.5 text-[#b45309] dark:text-[#ecb613]" />
+                                                <span>Customize Columns</span>
+                                            </button>
                                             {hasActiveFilters && (
                                                 <button
                                                     onClick={handleResetFilters}
@@ -1989,117 +2073,36 @@ export default function FeesManagementDashboard() {
                                     <table className="w-full text-left border-collapse">
                                         <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 select-none">
                                             <tr className="text-[11px] font-black uppercase text-slate-500 dark:text-slate-400 tracking-wider">
-                                                {/* STUDENT */}
-                                                <th 
-                                                    onClick={() => handleHeaderSort('name')}
-                                                    className="px-4 py-3.5 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors whitespace-nowrap min-w-[200px]"
-                                                    title="Click to sort by Student Name"
-                                                >
-                                                    <div className="flex items-center gap-1.5">
-                                                        <span className={sortField === 'name' ? 'text-[#b45309] dark:text-[#ecb613] font-black' : ''}>Student</span>
-                                                        <span className="text-xs">
-                                                            {sortField === 'name' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
-                                                        </span>
-                                                    </div>
-                                                </th>
-
-                                                {/* JOINING DATE */}
-                                                <th 
-                                                    onClick={() => handleHeaderSort('join_date')}
-                                                    className="px-4 py-3.5 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors whitespace-nowrap"
-                                                    title="Click to sort by Joining Date"
-                                                >
-                                                    <div className="flex items-center gap-1.5">
-                                                        <span className={sortField === 'join_date' ? 'text-[#b45309] dark:text-[#ecb613] font-black' : ''}>Joining Date</span>
-                                                        <span className="text-xs">
-                                                            {sortField === 'join_date' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
-                                                        </span>
-                                                    </div>
-                                                </th>
-
-                                                {/* PAYMENT RECEIVED */}
-                                                <th 
-                                                    onClick={() => handleHeaderSort('latest_payment')}
-                                                    className="px-4 py-3.5 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors whitespace-nowrap"
-                                                    title="Click to sort by Received Payment Date in Selected Period"
-                                                >
-                                                    <div className="flex items-center gap-1.5">
-                                                        <span className={sortField === 'latest_payment' ? 'text-[#b45309] dark:text-[#ecb613] font-black' : ''}>Payment Received</span>
-                                                        <span className="text-xs">
-                                                            {sortField === 'latest_payment' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
-                                                        </span>
-                                                    </div>
-                                                </th>
-
-                                                {/* BILLING PLAN */}
-                                                <th 
-                                                    onClick={() => handleHeaderSort('fees_basis')}
-                                                    className="px-4 py-3.5 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors whitespace-nowrap"
-                                                    title="Click to sort by Billing Plan"
-                                                >
-                                                    <div className="flex items-center gap-1.5">
-                                                        <span className={sortField === 'fees_basis' ? 'text-[#b45309] dark:text-[#ecb613] font-black' : ''}>Billing Plan</span>
-                                                        <span className="text-xs">
-                                                            {sortField === 'fees_basis' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
-                                                        </span>
-                                                    </div>
-                                                </th>
-
-                                                {/* PREPAID CLASSES */}
-                                                <th 
-                                                    onClick={() => handleHeaderSort('fees_classes_paid')}
-                                                    className="px-4 py-3.5 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors whitespace-nowrap"
-                                                    title="Click to sort by Prepaid Credits Remaining"
-                                                >
-                                                    <div className="flex items-center gap-1.5">
-                                                        <span className={sortField === 'fees_classes_paid' ? 'text-[#b45309] dark:text-[#ecb613] font-black' : ''}>Prepaid Credits</span>
-                                                        <span className="text-xs">
-                                                            {sortField === 'fees_classes_paid' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
-                                                        </span>
-                                                    </div>
-                                                </th>
-
-                                                {/* NEXT COLLECTION */}
-                                                <th 
-                                                    onClick={() => handleHeaderSort('next_collection')}
-                                                    className="px-4 py-3.5 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors whitespace-nowrap"
-                                                    title="Click to sort by Next Due Date"
-                                                >
-                                                    <div className="flex items-center gap-1.5">
-                                                        <span className={sortField === 'next_collection' ? 'text-[#b45309] dark:text-[#ecb613] font-black' : ''}>Next Due Date</span>
-                                                        <span className="text-xs">
-                                                            {sortField === 'next_collection' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
-                                                        </span>
-                                                    </div>
-                                                </th>
-
-                                                {/* STANDARD AMOUNT */}
-                                                <th 
-                                                    onClick={() => handleHeaderSort('fees_amount')}
-                                                    className="px-4 py-3.5 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors whitespace-nowrap"
-                                                    title="Click to sort by Standard Amount"
-                                                >
-                                                    <div className="flex items-center gap-1.5">
-                                                        <span className={sortField === 'fees_amount' ? 'text-[#b45309] dark:text-[#ecb613] font-black' : ''}>Standard Amount</span>
-                                                        <span className="text-xs">
-                                                            {sortField === 'fees_amount' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
-                                                        </span>
-                                                    </div>
-                                                </th>
-
-                                                {/* STATUS */}
-                                                <th 
-                                                    onClick={() => handleHeaderSort('status')}
-                                                    className="px-4 py-3.5 cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors whitespace-nowrap"
-                                                    title="Click to sort by Fee Status"
-                                                >
-                                                    <div className="flex items-center gap-1.5">
-                                                        <span className={sortField === 'status' ? 'text-[#b45309] dark:text-[#ecb613] font-black' : ''}>Status</span>
-                                                        <span className="text-xs">
-                                                            {sortField === 'status' ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
-                                                        </span>
-                                                    </div>
-                                                </th>
+                                                {tableColumns.map(col => {
+                                                    const meta = col.kind === 'builtin' ? BUILTIN_COLUMN_MAP[col.id] : undefined;
+                                                    const colSortField = meta?.sortField;
+                                                    const isSorted = colSortField && sortField === colSortField;
+                                                    return (
+                                                        <th
+                                                            key={col.id}
+                                                            onClick={colSortField ? () => handleHeaderSort(colSortField) : undefined}
+                                                            className={`px-4 py-3.5 whitespace-nowrap ${
+                                                                col.id === 'student' ? 'min-w-[200px]' : ''
+                                                            } ${
+                                                                colSortField
+                                                                    ? 'cursor-pointer hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors'
+                                                                    : ''
+                                                            }`}
+                                                            title={colSortField ? `Click to sort by ${col.label}` : col.label}
+                                                        >
+                                                            <div className="flex items-center gap-1.5">
+                                                                <span className={isSorted ? 'text-[#b45309] dark:text-[#ecb613] font-black' : ''}>
+                                                                    {col.label}
+                                                                </span>
+                                                                {colSortField && (
+                                                                    <span className="text-xs">
+                                                                        {isSorted ? (sortOrder === 'asc' ? '↑' : '↓') : '↕'}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </th>
+                                                    );
+                                                })}
 
                                                 {/* ACTIONS */}
                                                 <th className="px-4 py-3.5 text-right whitespace-nowrap">Actions</th>
@@ -2121,243 +2124,293 @@ export default function FeesManagementDashboard() {
 
                                                     return (
                                                         <tr key={student.id} className={`transition-colors border-b border-b-slate-100 dark:border-b-slate-800 ${rowUrgencyClass}`}>
-                                                            
-                                                            {/* Student Profile & Batch */}
-                                                            <td className="px-4 py-3.5 min-w-[200px]">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setProfilePopupStudent(student)}
-                                                                    className="flex items-center gap-3 w-full text-left group cursor-pointer"
-                                                                    title={`View ${student.name}'s profile`}
-                                                                >
-                                                                    <div className="size-9 rounded-full bg-[#ecb613]/10 text-[#ecb613] font-bold flex items-center justify-center overflow-hidden border border-slate-200 dark:border-slate-700 group-hover:border-[#ecb613] transition-colors shrink-0">
-                                                                        {student.profile_pic_url ? (
-                                                                            <img src={student.profile_pic_url} alt="" className="w-full h-full object-cover" />
-                                                                        ) : (
-                                                                            <span className="text-xs font-bold">{student.name.charAt(0)}</span>
-                                                                        )}
-                                                                    </div>
-                                                                    <div className="min-w-0 flex-1">
-                                                                        <p className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-[#b45309] dark:group-hover:text-[#ecb613] group-hover:underline leading-tight truncate transition-colors">
-                                                                            {student.name}
-                                                                        </p>
-                                                                        <p className="text-[11px] font-medium text-slate-400 mt-0.5 truncate" title={student.batch_name === 'Unassigned' ? 'No Batch' : student.batch_name}>
-                                                                            {student.batch_name === 'Unassigned' ? 'No Batch' : student.batch_name}
-                                                                        </p>
-                                                                    </div>
-                                                                </button>
-                                                            </td>
-
-                                                            {/* Joining Date */}
-                                                            <td className="px-4 py-3.5 text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                                                                {student.join_date ? new Date(student.join_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A'}
-                                                            </td>
-
-                                                            {/* Payment Received Date (In Period) */}
-                                                            <td className="px-4 py-3.5 text-xs whitespace-nowrap">
-                                                                {(() => {
-                                                                    const inPeriod = periodPaymentsMap.get(student.id) || [];
-                                                                    const latestP = inPeriod[0];
-                                                                    if (latestP) {
-                                                                        const isPending = latestP.status === 'pending_approval';
+                                                            {tableColumns.map(col => {
+                                                                if (col.kind === 'custom') {
+                                                                    return (
+                                                                        <td key={col.id} className="px-4 py-3.5 text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                                                            {col.defaultValue || <span className="text-slate-400">—</span>}
+                                                                        </td>
+                                                                    );
+                                                                }
+                                                                switch (col.id) {
+                                                                    case 'student':
                                                                         return (
-                                                                            <div>
-                                                                                <p className={`font-bold flex items-center gap-1 leading-tight ${
-                                                                                    isPending
-                                                                                        ? 'text-amber-700 dark:text-amber-400'
-                                                                                        : 'text-emerald-700 dark:text-emerald-400'
-                                                                                }`}>
-                                                                                    {isPending ? (
-                                                                                        <Clock className="size-3.5 text-amber-500 shrink-0" />
-                                                                                    ) : (
-                                                                                        <Check className="size-3.5 text-emerald-500 shrink-0" />
-                                                                                    )}
-                                                                                    {new Date(latestP.payment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                                                                                </p>
-                                                                                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-                                                                                    ₹{Number(latestP.amount).toLocaleString('en-IN')} ({latestP.payment_method}){isPending ? ' • Pending' : ''}
-                                                                                </p>
-                                                                            </div>
+                                                                            <td key={col.id} className="px-4 py-3.5 min-w-[200px]">
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => setProfilePopupStudent(student)}
+                                                                                    className="flex items-center gap-3 w-full text-left group cursor-pointer"
+                                                                                    title={`View ${student.name}'s profile`}
+                                                                                >
+                                                                                    <div className="size-9 rounded-full bg-[#ecb613]/10 text-[#ecb613] font-bold flex items-center justify-center overflow-hidden border border-slate-200 dark:border-slate-700 group-hover:border-[#ecb613] transition-colors shrink-0">
+                                                                                        {student.profile_pic_url ? (
+                                                                                            <img src={student.profile_pic_url} alt="" className="w-full h-full object-cover" />
+                                                                                        ) : (
+                                                                                            <span className="text-xs font-bold">{student.name.charAt(0)}</span>
+                                                                                        )}
+                                                                                    </div>
+                                                                                    <div className="min-w-0 flex-1">
+                                                                                        <p className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-[#b45309] dark:group-hover:text-[#ecb613] group-hover:underline leading-tight truncate transition-colors">
+                                                                                            {student.name}
+                                                                                        </p>
+                                                                                        <p className="text-[11px] font-medium text-slate-400 mt-0.5 truncate" title={student.batch_name === 'Unassigned' ? 'No Batch' : student.batch_name}>
+                                                                                            {student.batch_name === 'Unassigned' ? 'No Batch' : student.batch_name}
+                                                                                        </p>
+                                                                                    </div>
+                                                                                </button>
+                                                                            </td>
+                                                                        );
+                                                                    case 'batch':
+                                                                        return (
+                                                                            <td key={col.id} className="px-4 py-3.5 text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                                                                {student.batch_name === 'Unassigned' ? <span className="text-slate-400 italic">No Batch</span> : student.batch_name}
+                                                                            </td>
+                                                                        );
+                                                                    case 'email':
+                                                                        return (
+                                                                            <td key={col.id} className="px-4 py-3.5 text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                                                                                {student.email || <span className="text-slate-400">—</span>}
+                                                                            </td>
+                                                                        );
+                                                                    case 'phone':
+                                                                        return (
+                                                                            <td key={col.id} className="px-4 py-3.5 text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                                                                                {student.phone || <span className="text-slate-400">—</span>}
+                                                                            </td>
+                                                                        );
+                                                                    case 'join_date':
+                                                                        return (
+                                                                            <td key={col.id} className="px-4 py-3.5 text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                                                                                {student.join_date ? new Date(student.join_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A'}
+                                                                            </td>
+                                                                        );
+                                                                    case 'payment_received': {
+                                                                        const inPeriod = periodPaymentsMap.get(student.id) || [];
+                                                                        const latestP = inPeriod[0];
+                                                                        return (
+                                                                            <td key={col.id} className="px-4 py-3.5 text-xs whitespace-nowrap">
+                                                                                {latestP ? (
+                                                                                    <div>
+                                                                                        <p className={`font-bold flex items-center gap-1 leading-tight ${
+                                                                                            latestP.status === 'pending_approval'
+                                                                                                ? 'text-amber-700 dark:text-amber-400'
+                                                                                                : 'text-emerald-700 dark:text-emerald-400'
+                                                                                        }`}>
+                                                                                            {latestP.status === 'pending_approval' ? (
+                                                                                                <Clock className="size-3.5 text-amber-500 shrink-0" />
+                                                                                            ) : (
+                                                                                                <Check className="size-3.5 text-emerald-500 shrink-0" />
+                                                                                            )}
+                                                                                            {new Date(latestP.payment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                                                                        </p>
+                                                                                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                                                                                            ₹{Number(latestP.amount).toLocaleString('en-IN')} ({latestP.payment_method}){latestP.status === 'pending_approval' ? ' • Pending' : ''}
+                                                                                        </p>
+                                                                                    </div>
+                                                                                ) : (
+                                                                                    <span className="text-slate-400 italic text-xs">No payment in period</span>
+                                                                                )}
+                                                                            </td>
                                                                         );
                                                                     }
-                                                                    return <span className="text-slate-400 italic text-xs">No payment in period</span>;
-                                                                })()}
-                                                            </td>
+                                                                    case 'collected_in_period': {
+                                                                        const inPeriod = periodPaymentsMap.get(student.id) || [];
+                                                                        const totalCollected = inPeriod.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+                                                                        return (
+                                                                            <td key={col.id} className="px-4 py-3.5 text-sm font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                                                                                ₹{totalCollected.toLocaleString('en-IN')}
+                                                                            </td>
+                                                                        );
+                                                                    }
+                                                                    case 'billing_plan':
+                                                                        return (
+                                                                            <td key={col.id} className="px-4 py-3.5 whitespace-nowrap">
+                                                                                <span className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wide ${
+                                                                                    student.fees_basis === 'monthly'
+                                                                                        ? 'bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                                                                                        : 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                                                                                }`}>
+                                                                                    {student.fees_basis === 'monthly' ? 'Monthly' : 'Class Basis'}
+                                                                                </span>
+                                                                            </td>
+                                                                        );
+                                                                    case 'prepaid_credits': {
+                                                                        const metrics = studentMetricsMap[student.id];
+                                                                        const hasDisc = metrics && metrics.basis === 'monthly' && metrics.creditsRemaining > 0 && metrics.unresolvedSessions > 0;
+                                                                        const displayCount = metrics !== undefined ? (metrics.creditsRemaining ?? metrics.classesAvailable) : student.fees_classes_paid;
+                                                                        const countColor = (hasDisc && metrics?.classesAvailable === 0)
+                                                                            ? 'text-amber-600 dark:text-amber-400'
+                                                                            : displayCount <= 0
+                                                                            ? 'text-rose-600 dark:text-rose-400'
+                                                                            : displayCount === 1
+                                                                                ? 'text-amber-500'
+                                                                                : 'text-slate-800 dark:text-slate-200';
 
-                                                            {/* Billing Plan */}
-                                                            <td className="px-4 py-3.5 whitespace-nowrap">
-                                                                <span className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wide ${
-                                                                    student.fees_basis === 'monthly'
-                                                                        ? 'bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
-                                                                        : 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
-                                                                }`}>
-                                                                    {student.fees_basis === 'monthly' ? 'Monthly' : 'Class Basis'}
-                                                                </span>
-                                                            </td>
-
-                                                            {/* Prepaid Classes Balance */}
-                                                            <td className="px-4 py-3.5 whitespace-nowrap">
-                                                                {(() => {
-                                                                    const metrics = studentMetricsMap[student.id];
-                                                                    const hasDisc = metrics && metrics.basis === 'monthly' && metrics.creditsRemaining > 0 && metrics.unresolvedSessions > 0;
-                                                                    const displayCount = metrics !== undefined ? (metrics.creditsRemaining ?? metrics.classesAvailable) : student.fees_classes_paid;
-                                                                    const countColor = (hasDisc && metrics?.classesAvailable === 0)
-                                                                        ? 'text-amber-600 dark:text-amber-400'
-                                                                        : displayCount <= 0
-                                                                        ? 'text-rose-600 dark:text-rose-400'
-                                                                        : displayCount === 1
-                                                                            ? 'text-amber-500'
-                                                                            : 'text-slate-800 dark:text-slate-200';
-
-                                                                    let subtitleNode: React.ReactNode = null;
-                                                                    if (metrics && metrics.basis === 'monthly') {
-                                                                        if (metrics.unresolvedSessions > 0) {
-                                                                            subtitleNode = (
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={(e) => {
-                                                                                        e.stopPropagation();
-                                                                                        openLedgerModal(student);
-                                                                                    }}
-                                                                                    className="text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800/80 px-2 py-0.5 rounded-full flex items-center gap-1 leading-tight transition-all cursor-pointer shadow-2xs"
-                                                                                    title={`${metrics.unresolvedSessions} past scheduled session(s) have no attendance record. Click to inspect ledger.`}
-                                                                                >
-                                                                                    <span className="size-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                                                                                    ⚠️ Review Needed ({metrics.unresolvedSessions})
-                                                                                </button>
-                                                                            );
-                                                                        } else if (metrics.validOutstandingMakeups > 0) {
-                                                                            const makeupLabel = metrics.regularFuture === 0
-                                                                                ? `via ${metrics.validOutstandingMakeups} makeup ${metrics.validOutstandingMakeups > 1 ? 'slots' : 'slot'}`
-                                                                                : `incl. ${metrics.validOutstandingMakeups} makeup ${metrics.validOutstandingMakeups > 1 ? 'slots' : 'slot'}`;
-                                                                            subtitleNode = (
-                                                                                <span className="text-[10px] font-medium text-purple-600 dark:text-purple-400 leading-tight flex items-center gap-1">
-                                                                                    <span>{makeupLabel}</span>
-                                                                                    <span className="text-slate-300 dark:text-slate-700">•</span>
+                                                                        let subtitleNode: React.ReactNode = null;
+                                                                        if (metrics && metrics.basis === 'monthly') {
+                                                                            if (metrics.unresolvedSessions > 0) {
+                                                                                subtitleNode = (
                                                                                     <button
                                                                                         type="button"
                                                                                         onClick={(e) => {
                                                                                             e.stopPropagation();
                                                                                             openLedgerModal(student);
                                                                                         }}
-                                                                                        className="hover:underline text-purple-700 dark:text-purple-300 font-semibold cursor-pointer"
+                                                                                        className="text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800/80 px-2 py-0.5 rounded-full flex items-center gap-1 leading-tight transition-all cursor-pointer shadow-2xs"
+                                                                                        title={`${metrics.unresolvedSessions} past scheduled session(s) have no attendance record. Click to inspect ledger.`}
                                                                                     >
-                                                                                        View cycle
+                                                                                        <span className="size-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                                                                                        ⚠️ Review Needed ({metrics.unresolvedSessions})
                                                                                     </button>
-                                                                                </span>
-                                                                            );
-                                                                        } else if (metrics.regularFuture > 0) {
-                                                                            subtitleNode = (
-                                                                                <span className="text-[10px] font-medium text-slate-400 leading-tight flex items-center gap-1">
-                                                                                    <span>{metrics.regularFuture} upcoming</span>
-                                                                                    <span className="text-slate-300 dark:text-slate-700">•</span>
+                                                                                );
+                                                                            } else if (metrics.validOutstandingMakeups > 0) {
+                                                                                const makeupLabel = metrics.regularFuture === 0
+                                                                                    ? `via ${metrics.validOutstandingMakeups} makeup ${metrics.validOutstandingMakeups > 1 ? 'slots' : 'slot'}`
+                                                                                    : `incl. ${metrics.validOutstandingMakeups} makeup ${metrics.validOutstandingMakeups > 1 ? 'slots' : 'slot'}`;
+                                                                                subtitleNode = (
+                                                                                    <span className="text-[10px] font-medium text-purple-600 dark:text-purple-400 leading-tight flex items-center gap-1">
+                                                                                        <span>{makeupLabel}</span>
+                                                                                        <span className="text-slate-300 dark:text-slate-700">•</span>
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={(e) => {
+                                                                                                e.stopPropagation();
+                                                                                                openLedgerModal(student);
+                                                                                            }}
+                                                                                            className="hover:underline text-purple-700 dark:text-purple-300 font-semibold cursor-pointer"
+                                                                                        >
+                                                                                            View cycle
+                                                                                        </button>
+                                                                                    </span>
+                                                                                );
+                                                                            } else if (metrics.regularFuture > 0) {
+                                                                                subtitleNode = (
+                                                                                    <span className="text-[10px] font-medium text-slate-400 leading-tight flex items-center gap-1">
+                                                                                        <span>{metrics.regularFuture} upcoming</span>
+                                                                                        <span className="text-slate-300 dark:text-slate-700">•</span>
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={(e) => {
+                                                                                                e.stopPropagation();
+                                                                                                openLedgerModal(student);
+                                                                                            }}
+                                                                                            className="hover:underline text-slate-500 dark:text-slate-400 font-semibold cursor-pointer"
+                                                                                        >
+                                                                                            View cycle
+                                                                                        </button>
+                                                                                    </span>
+                                                                                );
+                                                                            } else {
+                                                                                subtitleNode = (
                                                                                     <button
                                                                                         type="button"
                                                                                         onClick={(e) => {
                                                                                             e.stopPropagation();
                                                                                             openLedgerModal(student);
                                                                                         }}
-                                                                                        className="hover:underline text-slate-500 dark:text-slate-400 font-semibold cursor-pointer"
+                                                                                        className="text-[10px] font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:underline leading-tight cursor-pointer"
                                                                                     >
                                                                                         View cycle
                                                                                     </button>
-                                                                                </span>
-                                                                            );
-                                                                        } else {
-                                                                            subtitleNode = (
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={(e) => {
-                                                                                        e.stopPropagation();
-                                                                                        openLedgerModal(student);
-                                                                                    }}
-                                                                                    className="text-[10px] font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:underline leading-tight cursor-pointer"
-                                                                                >
-                                                                                    View cycle
-                                                                                </button>
-                                                                            );
+                                                                                );
+                                                                            }
                                                                         }
-                                                                    }
 
-                                                                    return (
-                                                                        <div className="flex flex-col justify-center">
-                                                                            <div className="flex items-center gap-1.5 leading-tight">
-                                                                                <span className={`text-sm font-black ${countColor}`}>
-                                                                                    {displayCount}
-                                                                                </span>
-                                                                                <span className="text-xs font-medium text-slate-400">
-                                                                                    {hasDisc
-                                                                                        ? (displayCount === 1 ? 'credit unresolved' : 'credits unresolved')
-                                                                                        : (displayCount === 1 ? 'class left' : 'classes left')}
-                                                                                </span>
-                                                                            </div>
-                                                                            {subtitleNode && (
-                                                                                <div className="mt-1">
-                                                                                    {subtitleNode}
+                                                                        return (
+                                                                            <td key={col.id} className="px-4 py-3.5 whitespace-nowrap">
+                                                                                <div className="flex flex-col justify-center">
+                                                                                    <div className="flex items-center gap-1.5 leading-tight">
+                                                                                        <span className={`text-sm font-black ${countColor}`}>
+                                                                                            {displayCount}
+                                                                                        </span>
+                                                                                        <span className="text-xs font-medium text-slate-400">
+                                                                                            {hasDisc
+                                                                                                ? (displayCount === 1 ? 'credit unresolved' : 'credits unresolved')
+                                                                                                : (displayCount === 1 ? 'class left' : 'classes left')}
+                                                                                        </span>
+                                                                                    </div>
+                                                                                    {subtitleNode && (
+                                                                                        <div className="mt-1">
+                                                                                            {subtitleNode}
+                                                                                        </div>
+                                                                                    )}
                                                                                 </div>
-                                                                            )}
-                                                                        </div>
-                                                                    );
-                                                                })()}
-                                                            </td>
-
-                                                            {/* Next Collection Date */}
-                                                            <td className="px-4 py-3.5 text-xs font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                                                                {(() => {
-                                                                    if (student.fees_amount <= 0) return <span className="text-slate-400 italic font-medium text-xs">Setup Required</span>;
-                                                                    const metrics = studentMetricsMap[student.id];
-                                                                    const remCredits = metrics !== undefined ? metrics.creditsRemaining : (student.fees_classes_paid ?? 0);
-                                                                    if (remCredits > 0) {
-                                                                        return <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{remCredits === 1 ? 'After 1 class' : `After ${remCredits} classes`}</span>;
+                                                                            </td>
+                                                                        );
                                                                     }
-                                                                    if (remCredits === 0) {
-                                                                        return <span className="text-amber-600 dark:text-amber-400 font-bold">Fee Due</span>;
+                                                                    case 'next_due_date': {
+                                                                        const metrics = studentMetricsMap[student.id];
+                                                                        const remCredits = metrics !== undefined ? metrics.creditsRemaining : (student.fees_classes_paid ?? 0);
+                                                                        return (
+                                                                            <td key={col.id} className="px-4 py-3.5 text-xs font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                                                                {student.fees_amount <= 0 ? (
+                                                                                    <span className="text-slate-400 italic font-medium text-xs">Setup Required</span>
+                                                                                ) : remCredits > 0 ? (
+                                                                                    <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{remCredits === 1 ? 'After 1 class' : `After ${remCredits} classes`}</span>
+                                                                                ) : remCredits === 0 ? (
+                                                                                    <span className="text-amber-600 dark:text-amber-400 font-bold">Fee Due</span>
+                                                                                ) : (
+                                                                                    <span className="text-rose-600 dark:text-rose-400 font-bold">Payment Overdue</span>
+                                                                                )}
+                                                                            </td>
+                                                                        );
                                                                     }
-                                                                    return <span className="text-rose-600 dark:text-rose-400 font-bold">Payment Overdue</span>;
-                                                                })()}
-                                                            </td>
-
-                                                            {/* Standard Fee Amount */}
-                                                            <td className="px-4 py-3.5 text-sm font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                                                                ₹{student.fees_amount.toLocaleString('en-IN')}
-                                                            </td>
-
-                                                            {/* Status Badge */}
-                                                            <td className="px-4 py-3.5 whitespace-nowrap">
-                                                                {status === 'setup_required' && (
-                                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                                                                        Setup Required
-                                                                    </span>
-                                                                )}
-                                                                {status === 'good' && (
-                                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                                                                        <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full"></span>
-                                                                        Good Standing
-                                                                    </span>
-                                                                )}
-                                                                {status === 'due_classes' && (
-                                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
-                                                                        <span className="w-1.5 h-1.5 bg-amber-500 rounded-full"></span>
-                                                                        Fee Due
-                                                                    </span>
-                                                                )}
-                                                                {status === 'overdue' && (
-                                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800">
-                                                                        <span className="w-1.5 h-1.5 bg-rose-500 rounded-full animate-pulse"></span>
-                                                                        Payment Overdue
-                                                                    </span>
-                                                                )}
-                                                                {status === 'pending_verification' && (() => {
-                                                                    const pendingPayment = (paymentsMap[student.id] || []).find(p => p.status === 'pending_approval');
-                                                                    const amountStr = pendingPayment ? ` (₹${pendingPayment.amount.toLocaleString('en-IN')})` : '';
-                                                                    return (
-                                                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 animate-pulse">
-                                                                            <span className="w-1.5 h-1.5 bg-blue-500 rounded-full"></span>
-                                                                            Pending Review{amountStr}
-                                                                        </span>
-                                                                    );
-                                                                })()}
-                                                            </td>
+                                                                    case 'collection_day':
+                                                                        return (
+                                                                            <td key={col.id} className="px-4 py-3.5 text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                                                                                {student.fees_basis === 'monthly'
+                                                                                    ? formatDayOfMonth(student.fees_collection_date)
+                                                                                    : <span className="text-slate-400">N/A</span>}
+                                                                            </td>
+                                                                        );
+                                                                    case 'standard_amount':
+                                                                        return (
+                                                                            <td key={col.id} className="px-4 py-3.5 text-sm font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                                                                                ₹{student.fees_amount.toLocaleString('en-IN')}
+                                                                            </td>
+                                                                        );
+                                                                    case 'status':
+                                                                        return (
+                                                                            <td key={col.id} className="px-4 py-3.5 whitespace-nowrap">
+                                                                                {status === 'setup_required' && (
+                                                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                                                                                        Setup Required
+                                                                                    </span>
+                                                                                )}
+                                                                                {status === 'good' && (
+                                                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+                                                                                        <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full"></span>
+                                                                                        Good Standing
+                                                                                    </span>
+                                                                                )}
+                                                                                {status === 'due_classes' && (
+                                                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800">
+                                                                                        <span className="w-1.5 h-1.5 bg-amber-500 rounded-full"></span>
+                                                                                        Fee Due
+                                                                                    </span>
+                                                                                )}
+                                                                                {status === 'overdue' && (
+                                                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800">
+                                                                                        <span className="w-1.5 h-1.5 bg-rose-500 rounded-full animate-pulse"></span>
+                                                                                        Payment Overdue
+                                                                                    </span>
+                                                                                )}
+                                                                                {status === 'pending_verification' && (() => {
+                                                                                    const pendingPayment = (paymentsMap[student.id] || []).find(p => p.status === 'pending_approval');
+                                                                                    const amountStr = pendingPayment ? ` (₹${pendingPayment.amount.toLocaleString('en-IN')})` : '';
+                                                                                    return (
+                                                                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800 animate-pulse">
+                                                                                            <span className="w-1.5 h-1.5 bg-blue-500 rounded-full"></span>
+                                                                                            Pending Review{amountStr}
+                                                                                        </span>
+                                                                                    );
+                                                                                })()}
+                                                                            </td>
+                                                                        );
+                                                                    default:
+                                                                        return <td key={col.id} className="px-4 py-3.5 text-xs text-slate-400">—</td>;
+                                                                }
+                                                            })}
 
                                                             {/* Actions (Single Line Row) */}
                                                             <td className="px-4 py-3.5 text-right whitespace-nowrap">
@@ -2405,7 +2458,7 @@ export default function FeesManagementDashboard() {
                                                 })
                                             ) : (
                                                 <tr>
-                                                    <td colSpan={9} className="p-8 text-center text-slate-400">
+                                                    <td colSpan={tableColumns.length + 1} className="p-8 text-center text-slate-400">
                                                         <DollarSign className="size-8 text-slate-300 mx-auto mb-2" />
                                                         <p className="text-sm font-bold">No students found</p>
                                                     </td>
@@ -3071,6 +3124,14 @@ export default function FeesManagementDashboard() {
                 } : null}
                 onOpenLedger={profilePopupStudent ? () => openLedgerModal(profilePopupStudent) : undefined}
                 onOpenPaymentHistory={profilePopupStudent ? () => openHistoryModal(profilePopupStudent) : undefined}
+            />
+
+            {/* Customizable Fees Columns Modal */}
+            <FeesColumnManagerModal
+                isOpen={showColumnManager}
+                onClose={() => setShowColumnManager(false)}
+                columns={tableColumns}
+                onChangeColumns={handleColumnsChange}
             />
         </div>
     );

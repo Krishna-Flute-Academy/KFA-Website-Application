@@ -715,7 +715,7 @@ export default function ClassTimingsTableWidget({
                         return (
                             <span
                                 key={`${s.name}-${i}`}
-                                className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs transition-all ${chipClass}`}
+                                className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs leading-snug transition-all ${chipClass}`}
                             >
                                 {s.name}
                             </span>
@@ -743,7 +743,7 @@ export default function ClassTimingsTableWidget({
                                     ? `${s.name} — Rescheduled into this class${s.missedSessionDate ? ` (for ${s.missedSessionDate})` : ''}`
                                     : `Click to view ${s.name}'s profile or reschedule class`
                             }
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs transition-all cursor-pointer ${chipClass}`}
+                            className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs leading-snug transition-all cursor-pointer ${chipClass}`}
                         >
                             {s.name}
                         </button>
@@ -1094,13 +1094,13 @@ export default function ClassTimingsTableWidget({
                         <table className="w-full border-collapse text-left text-slate-900 dark:text-slate-100">
                             <thead>
                                 <tr className="bg-slate-50 dark:bg-slate-955/50 border-b border-slate-150 dark:border-slate-800 text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider select-none">
-                                    <th className="px-5 py-3.5 w-14 text-center">SlNo.</th>
-                                    <th className="px-5 py-3.5 min-w-[150px]">Class Details</th>
-                                    <th className="px-5 py-3.5 min-w-[180px]">Class Timings</th>
-                                    <th className="px-5 py-3.5 w-36">Delivery Format</th>
-                                    <th className="px-5 py-3.5 w-36">Schedule Type</th>
-                                    <th className="px-5 py-3.5">Students Roster</th>
-                                    <th className="px-5 py-3.5 w-40 text-right">Session</th>
+                                    <th className="px-4 py-3.5 w-14 text-center">SlNo.</th>
+                                    <th className="px-4 py-3.5 min-w-[200px]">Class Details</th>
+                                    <th className="px-4 py-3.5 min-w-[180px] whitespace-nowrap">Class Timings</th>
+                                    <th className="px-4 py-3.5 w-32 whitespace-nowrap">Delivery Format</th>
+                                    <th className="px-4 py-3.5 w-36 whitespace-nowrap">Schedule Type</th>
+                                    <th className="px-4 py-3.5 min-w-[260px]">Students Roster</th>
+                                    <th className="px-4 py-3.5 w-40 text-right whitespace-nowrap">Session</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 bg-white dark:bg-slate-900/40">

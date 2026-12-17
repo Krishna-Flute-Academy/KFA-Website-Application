@@ -6097,7 +6097,7 @@ export default function ClassroomDashboardPage({
                 )}
 
                 <div className="p-3 sm:p-6 md:p-8 w-full flex-1 overflow-y-auto custom-scrollbar">
-                    <div className="max-w-7xl mx-auto w-full">
+                    <div className="max-w-[1680px] mx-auto w-full">
                     {classroom?.is_live && !isMeetingView && (
                         <div className="mb-4 sm:mb-6 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border-l-4 border-[#ecb613] p-3.5 sm:p-4 rounded-r-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 shadow-sm animate-in fade-in">
                             <div className="flex items-center gap-3">

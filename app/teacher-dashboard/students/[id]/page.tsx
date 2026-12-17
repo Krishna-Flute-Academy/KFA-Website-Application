@@ -1302,7 +1302,7 @@ export default function StudentProfilePage() {
                     backLink={teacherProfile?.role === 'admin' ? '/admin-dashboard/students' : '/teacher-dashboard/students'}
                 />
 
-                <div className="p-3 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
+                <div className="p-3 sm:p-5 lg:p-6 max-w-[1680px] mx-auto w-full">
                     {/* Hero Card */}
                     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 mb-6 sm:mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 shadow-sm">
                         <div className="flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-4 sm:gap-6">
@@ -2044,7 +2044,7 @@ export default function StudentProfilePage() {
                                             <span className="w-1.5 h-6 bg-[#ecb613] rounded-full"></span>
                                             <h3 className="text-lg font-bold text-slate-800 tracking-tight">Fees & Billing Status</h3>
                                         </div>
-                                        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+                                        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-4">
                                             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
                                                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Billing Plan & Fee</p>
                                                 <p className="font-bold text-slate-700 capitalize leading-none">{studentInfo.fees_basis || 'monthly'} Basis</p>

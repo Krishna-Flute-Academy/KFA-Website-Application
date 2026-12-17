@@ -351,7 +351,7 @@ export default function AttendanceTab({
                             )}
                         </div>
                         
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
                             <div className="bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100/50 dark:border-emerald-900/30 rounded-2xl p-4 text-center">
                                 <span className="text-[9px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-widest block font-sans">Present</span>
                                 <h4 className="font-extrabold text-xl text-slate-800 dark:text-white mt-1">

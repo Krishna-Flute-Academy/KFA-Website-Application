@@ -2699,7 +2699,7 @@ export default function StudentDirectory() {
                     />
 
                     <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-6 md:p-8">
-                        <div className="max-w-7xl mx-auto w-full space-y-6">
+                        <div className="max-w-[1680px] mx-auto w-full space-y-6">
                             {/* ── Page Header & Top Actions ────────────────────────── */}
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                 <div>
@@ -2843,7 +2843,7 @@ export default function StudentDirectory() {
                             )}
 
                             {/* ── Compact Summary Cards (Clickable Filter Shortcuts) ── */}
-                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
                                 {/* Active Card */}
                                 <button
                                     type="button"

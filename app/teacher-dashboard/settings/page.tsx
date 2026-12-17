@@ -201,7 +201,7 @@ export default function TeacherSettingsPage() {
                     </div>
                 ) : (
                     <div className="flex-1 overflow-y-auto p-3 sm:p-6 md:p-8">
-                        <div className="max-w-7xl mx-auto w-full space-y-6">
+                        <div className="max-w-[1680px] mx-auto w-full space-y-6">
                         {/* Admin Notification Controls */}
                         {isAdmin && (
                             <div className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm border border-slate-200/60 dark:border-slate-800 text-left">

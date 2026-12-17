@@ -632,7 +632,7 @@ export default function MeetingPage() {
             <TeacherSidebar teacherProfile={teacherProfile} handleLogout={handleLogout} />
 
             <main className="flex-1 p-3 sm:p-6 md:p-8 overflow-y-auto">
-                <div className="max-w-7xl mx-auto w-full space-y-8">
+                <div className="max-w-[1680px] mx-auto w-full space-y-8">
                     {/* Header */}
                     <div className="flex items-center gap-4">
                         <button

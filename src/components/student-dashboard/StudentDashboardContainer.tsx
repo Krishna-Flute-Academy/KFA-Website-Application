@@ -3250,19 +3250,19 @@ export default function StudentDashboardContainer() {
                 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
                 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet" />
 
-                {/* Sidebar Overlay Backdrop for Mobile */}
+                {/* Sidebar Overlay Backdrop for Mobile & Tablet */}
                 {mobileSidebarOpen && (
                     <div
-                        className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs md:hidden"
+                        className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs lg:hidden"
                         onClick={() => setMobileSidebarOpen(false)}
                     />
                 )}
 
                 {/* Sidebar Navigation */}
                 <aside className={`
-                    w-72 border-r border-[#E6E1DA] bg-white flex flex-col shrink-0 z-40 transition-transform duration-300
-                    fixed md:sticky top-0 left-0 h-screen
-                    ${mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
+                    w-[85vw] max-w-[280px] lg:w-64 border-r border-[#E6E1DA] bg-white flex flex-col shrink-0 z-40 transition-transform duration-300
+                    fixed lg:sticky top-0 left-0 h-[100dvh] lg:h-screen
+                    ${mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
                 `}>
                     <div 
                         onClick={() => { setActiveTab('overview'); setMobileSidebarOpen(false); }}
@@ -3425,12 +3425,12 @@ export default function StudentDashboardContainer() {
                         <div className="flex items-center gap-2 sm:gap-3">
                             <button
                                 onClick={() => setMobileSidebarOpen(true)}
-                                className="md:hidden p-2 -ml-2 rounded-lg text-slate-700 hover:bg-[#FAF5EE] transition-colors"
+                                className="lg:hidden p-2 -ml-2 rounded-lg text-slate-700 hover:bg-[#FAF5EE] transition-colors"
                                 aria-label="Open Menu"
                             >
                                 <Menu className="w-5.5 h-5.5 text-[#5C5852]" />
                             </button>
-                            <div className="hidden md:flex text-[#7C5E3F]">
+                            <div className="hidden lg:flex text-[#7C5E3F]">
                                 <Music className="w-5 h-5" />
                             </div>
                             <h2 className="text-[#3E3A35] font-extrabold tracking-tight capitalize text-sm md:text-base">
@@ -3528,7 +3528,7 @@ export default function StudentDashboardContainer() {
                     </header>
 
                     {/* Main Content Area */}
-                    <main className="flex-1 p-3 sm:p-6 md:p-8 w-full max-w-7xl mx-auto">
+                    <main className="flex-1 p-3 sm:p-5 lg:p-6 w-full max-w-[1600px] mx-auto">
                         {/* Fee Notification Banner */}
                         {feeDataLoaded && feeStatus && activeTab !== 'fees' && profile && profile.status !== 'archived' && profile.status !== 'inactive' && (
                             <div className="mb-6 animate-in fade-in slide-in-from-top-4 duration-300">

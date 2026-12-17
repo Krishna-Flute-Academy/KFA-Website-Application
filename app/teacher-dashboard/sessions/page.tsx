@@ -430,7 +430,7 @@ export default function UserSessionsDashboard() {
                     />
 
                     <div className="flex-1 overflow-y-auto p-3 sm:p-6 md:p-8 font-sans">
-                        <div className="max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
+                        <div className="max-w-[1680px] mx-auto w-full space-y-6 sm:space-y-8">
                         {/* Title Section */}
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div>

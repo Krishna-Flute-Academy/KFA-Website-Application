@@ -96,6 +96,21 @@ export function exportFeesCSV(
     downloadCSV(filename, headers, rows);
 }
 
+/**
+ * Export Fees Management Report to CSV using user-configured columns & order
+ */
+export function exportCustomFeesCSV(
+    headers: string[],
+    rows: (string | number | null | undefined)[][],
+    periodTitle: string
+) {
+    const sanitizedTitle = periodTitle.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const dateStr = new Date().toISOString().split('T')[0];
+    const filename = `KFA_Fees_Report_${sanitizedTitle}_${dateStr}.csv`;
+
+    downloadCSV(filename, headers, rows);
+}
+
 export interface UserRoleExportData {
     id: string;
     name: string;

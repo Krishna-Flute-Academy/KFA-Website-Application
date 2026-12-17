@@ -2080,7 +2080,7 @@ export default function InventoryLibrary() {
                     </div>
                 ) : (
                     <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 md:p-8 min-w-0">
-                        <div className="max-w-7xl mx-auto w-full space-y-4 animate-fadeIn text-left">
+                        <div className="max-w-[1680px] mx-auto w-full space-y-4 animate-fadeIn text-left">
 
                             {/* ==================== VIEW S: SEARCH RESULTS ==================== */}
                             {hasSearch && (

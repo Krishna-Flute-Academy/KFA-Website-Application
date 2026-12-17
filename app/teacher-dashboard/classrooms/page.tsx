@@ -1666,8 +1666,8 @@ export default function ClassroomsPage() {
                     backLink={teacherProfile?.role === 'admin' ? '/admin-dashboard' : '/teacher-dashboard'}
                 />
 
-                <div className="p-3 sm:p-6 md:p-8 w-full flex-1 overflow-y-auto">
-                    <div className="max-w-7xl mx-auto w-full">
+                <div className="p-3 sm:p-5 lg:p-6 w-full flex-1 overflow-y-auto">
+                    <div className="max-w-[1680px] mx-auto w-full">
                     <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 sm:mb-8 gap-3 sm:gap-4">
                         <div>
                             <h1 className="admin-page-title">Classroom Management</h1>
@@ -2142,7 +2142,7 @@ export default function ClassroomsPage() {
                     ) : (
                         <>
                             {/* Stats Overview */}
-                            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mb-5">
+                            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-5">
                                 <div className="bg-white dark:bg-slate-900 p-3 sm:p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-3">
                                     <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-amber-50 dark:bg-amber-900/20 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
                                         <Users className="size-4.5 sm:size-5" />
@@ -2302,7 +2302,7 @@ export default function ClassroomsPage() {
                                                                                             }}
                                                                                             className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-all cursor-pointer ${
                                                                                                 isAbsentToday
-                                                                                                    ? 'opacity-45 blur-[0.45px] hover:blur-0 hover:opacity-80 line-through decoration-slate-400/70 bg-slate-100/70 text-slate-500 border-slate-200/70 dark:bg-slate-800/50 dark:text-slate-400 dark:border-slate-700/60'
+                                                                                                    ? 'opacity-75 hover:opacity-100 line-through decoration-slate-400 bg-slate-100/90 text-slate-600 border-slate-200 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700'
                                                                                                     : 'bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-800 border-slate-200/80 hover:border-amber-300 dark:bg-slate-800 dark:hover:bg-amber-950/30 dark:text-slate-200 dark:hover:text-[#ecb613] dark:border-slate-700'
                                                                                             }`}
                                                                                             title={tooltip}
@@ -2482,8 +2482,8 @@ export default function ClassroomsPage() {
                                                         />
                                                     )}
                                                 </th>
-                                                <th className="px-4 py-3 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider min-w-[220px]">Class Name</th>
-                                                <th className="px-4 py-3 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider min-w-[280px]">Students Roster</th>
+                                                <th className="px-4 py-3 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider min-w-[240px]">Class Name</th>
+                                                <th className="px-4 py-3 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider min-w-[300px]">Students Roster</th>
                                                 <th className="px-4 py-3 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">Schedule</th>
                                                 <th className="px-4 py-3 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider w-[95px]">Type</th>
                                                 <th className="px-4 py-3 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right whitespace-nowrap">Actions</th>
@@ -2557,7 +2557,7 @@ export default function ClassroomsPage() {
                                                                     <IconComponent className="size-4" />
                                                                 </div>
                                                                 <div className="min-w-0">
-                                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                                    <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
                                                                         <Link 
                                                                             href={roomDetailUrl} 
                                                                             onClick={(e) => e.stopPropagation()} 
@@ -2637,7 +2637,7 @@ export default function ClassroomsPage() {
                                                                                     }}
                                                                                     className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold border transition-all whitespace-nowrap cursor-pointer ${
                                                                                         isAbsentToday
-                                                                                            ? 'opacity-45 blur-[0.45px] hover:blur-0 hover:opacity-80 line-through decoration-slate-400/70 bg-slate-100/70 text-slate-500 border-slate-200/70 dark:bg-slate-800/50 dark:text-slate-400 dark:border-slate-700/60'
+                                                                                            ? 'opacity-75 hover:opacity-100 line-through decoration-slate-400 bg-slate-100/90 text-slate-600 border-slate-200 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700'
                                                                                             : 'bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-800 border-slate-200/80 hover:border-amber-300 dark:bg-slate-800 dark:hover:bg-amber-950/30 dark:text-slate-200 dark:hover:text-[#ecb613] dark:border-slate-700'
                                                                                     }`}
                                                                                     title={tooltip}

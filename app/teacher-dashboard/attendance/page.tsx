@@ -3651,8 +3651,8 @@ function AttendancePageContent() {
                     backLink={teacherProfile?.role === 'admin' ? '/admin-dashboard' : '/teacher-dashboard'}
                 />
 
-                <div className="p-3 sm:p-6 md:p-8 w-full flex-1 overflow-y-auto">
-                    <div className="max-w-7xl mx-auto w-full space-y-4 sm:space-y-6">
+                <div className="p-3 sm:p-5 lg:p-6 w-full flex-1 overflow-y-auto">
+                    <div className="max-w-[1680px] mx-auto w-full space-y-4 sm:space-y-6">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                         <div>
                             <h1 className="admin-page-title">Attendance Management</h1>
@@ -3660,40 +3660,40 @@ function AttendancePageContent() {
                         </div>
                     </div>
                     {/* Summary Cards */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-                        <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
-                            <div>
-                                <p className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-widest">Today's Batches</p>
-                                <h3 className="text-lg sm:text-2xl font-black text-slate-950 dark:text-white mt-1">{activeBatchesOnSelectedDate.length}</h3>
+                    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+                        <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+                            <div className="min-w-0">
+                                <p className="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider truncate">Today's Batches</p>
+                                <h3 className="text-xl sm:text-2xl font-black text-slate-950 dark:text-white mt-1">{activeBatchesOnSelectedDate.length}</h3>
                             </div>
-                            <div className="p-2 sm:p-3 bg-amber-50 dark:bg-amber-950/20 text-[#ecb613] rounded-xl shrink-0">
+                            <div className="p-2.5 sm:p-3 bg-amber-50 dark:bg-amber-950/20 text-[#ecb613] rounded-xl shrink-0">
                                 <School className="w-4 h-4 sm:w-5 sm:h-5" />
                             </div>
                         </div>
-                        <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
-                            <div>
-                                <p className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-widest font-sans">Scheduled Students</p>
-                                <h3 className="text-lg sm:text-2xl font-black text-slate-950 dark:text-white mt-1">{stats.total}</h3>
+                        <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+                            <div className="min-w-0">
+                                <p className="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider font-sans truncate">Scheduled Students</p>
+                                <h3 className="text-xl sm:text-2xl font-black text-slate-950 dark:text-white mt-1">{stats.total}</h3>
                             </div>
-                            <div className="p-2 sm:p-3 bg-blue-50 dark:bg-blue-950/20 text-blue-600 rounded-xl shrink-0">
+                            <div className="p-2.5 sm:p-3 bg-blue-50 dark:bg-blue-950/20 text-blue-600 rounded-xl shrink-0">
                                 <Users className="w-4 h-4 sm:w-5 sm:h-5" />
                             </div>
                         </div>
-                        <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
-                            <div>
-                                <p className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-widest font-sans">Present / Late</p>
-                                <h3 className="text-lg sm:text-2xl font-black text-slate-950 dark:text-white mt-1 text-emerald-600">{stats.present}</h3>
+                        <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+                            <div className="min-w-0">
+                                <p className="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider font-sans truncate">Present / Late</p>
+                                <h3 className="text-xl sm:text-2xl font-black mt-1 text-emerald-600">{stats.present}</h3>
                             </div>
-                            <div className="p-2 sm:p-3 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 rounded-xl shrink-0">
+                            <div className="p-2.5 sm:p-3 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 rounded-xl shrink-0">
                                 <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
                             </div>
                         </div>
-                        <div className="bg-[#ecb613] p-4 sm:p-5 rounded-2xl shadow-lg shadow-[#ecb613]/10 flex items-center justify-between text-slate-900">
-                            <div>
-                                <p className="text-[10px] sm:text-xs font-bold opacity-80 uppercase tracking-widest font-sans">Presence Rate</p>
-                                <h3 className="text-lg sm:text-3xl font-black">{stats.rate}</h3>
+                        <div className="bg-[#ecb613] p-4 sm:p-5 rounded-2xl shadow-lg shadow-[#ecb613]/10 flex items-center justify-between gap-2 min-w-0 overflow-hidden text-slate-900">
+                            <div className="min-w-0">
+                                <p className="text-[11px] sm:text-xs font-bold opacity-80 uppercase tracking-wider font-sans truncate">Presence Rate</p>
+                                <h3 className="text-xl sm:text-3xl font-black mt-0.5">{stats.rate}</h3>
                             </div>
-                            <div className="p-2 sm:p-3 bg-white/20 rounded-xl shrink-0">
+                            <div className="p-2.5 sm:p-3 bg-white/20 rounded-xl shrink-0">
                                 <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-slate-950" />
                             </div>
                         </div>
@@ -3732,18 +3732,18 @@ function AttendancePageContent() {
                     )}
 
                     {/* Mode Selector and Quick Student Attendance Search */}
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 w-full">
-                        <div className="bg-white dark:bg-slate-900 p-1 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-wrap sm:flex-nowrap gap-1 shadow-sm w-full lg:w-auto">
+                    <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 w-full">
+                        <div className="bg-white dark:bg-slate-900 p-1 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-wrap sm:flex-nowrap gap-1 shadow-sm w-full xl:w-auto">
                             <button 
                                 onClick={() => setMode('class')}
-                                className={`px-2 py-2 sm:px-6 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex-1 sm:flex-initial text-center cursor-pointer ${mode === 'class' ? 'bg-[#ecb613] text-slate-900 shadow-lg shadow-[#ecb613]/10' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
+                                className={`px-3 py-2 sm:px-5 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex-1 sm:flex-initial text-center whitespace-nowrap shrink-0 cursor-pointer ${mode === 'class' ? 'bg-[#ecb613] text-slate-900 shadow-lg shadow-[#ecb613]/10' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
                             >
                                 <span className="hidden sm:inline">Attendance</span>
                                 <span className="sm:hidden">Attendance</span>
                             </button>
                             <button 
                                 onClick={() => setMode('missed')}
-                                className={`px-2 py-2 sm:px-6 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex-1 sm:flex-initial text-center flex items-center justify-center gap-1.5 ${mode === 'missed' ? 'bg-[#ecb613] text-slate-900 shadow-lg shadow-[#ecb613]/10' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
+                                className={`px-3 py-2 sm:px-5 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex-1 sm:flex-initial text-center whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 ${mode === 'missed' ? 'bg-[#ecb613] text-slate-900 shadow-lg shadow-[#ecb613]/10' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
                             >
                                 <span className="hidden sm:inline">Missed / Pending</span>
                                 <span className="sm:hidden">Pending</span>
@@ -3755,7 +3755,7 @@ function AttendancePageContent() {
                             </button>
                             <button 
                                 onClick={() => setMode('leaves')}
-                                className={`px-2 py-2 sm:px-6 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex-1 sm:flex-initial text-center flex items-center justify-center gap-1.5 ${mode === 'leaves' ? 'bg-[#ecb613] text-slate-900 shadow-lg shadow-[#ecb613]/10' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
+                                className={`px-3 py-2 sm:px-5 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex-1 sm:flex-initial text-center whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 ${mode === 'leaves' ? 'bg-[#ecb613] text-slate-900 shadow-lg shadow-[#ecb613]/10' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
                             >
                                 <span>Leave Requests</span>
                                 {leaveRequests.filter(r => r.status === 'pending').length > 0 && (
@@ -3888,16 +3888,16 @@ function AttendancePageContent() {
                 </div>
 
                     {/* Shared Global Attendance Reporting Range Bar */}
-                    <div className="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-                        <div className="flex items-center gap-2.5">
+                    <div className="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
                             <div className="p-2 bg-amber-50 dark:bg-amber-950/30 text-[#ecb613] rounded-xl shrink-0">
                                 <CalendarIcon className="w-4 h-4" />
                             </div>
-                            <div>
+                            <div className="min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-xs font-extrabold text-slate-900 dark:text-white">Reporting Period</span>
+                                    <span className="text-xs font-extrabold text-slate-900 dark:text-white whitespace-nowrap">Reporting Period</span>
                                     {activePreset === 'this_month' && (
-                                        <span className="px-2 py-0.5 text-[9px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 rounded-full border border-emerald-200 dark:border-emerald-800">
+                                        <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 rounded-full border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
                                             Current Month (Default)
                                         </span>
                                     )}
@@ -4190,7 +4190,7 @@ function AttendancePageContent() {
                                                                         initialDate: selectedDate
                                                                     });
                                                                 }}
-                                                                className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-[10px] font-bold transition-colors cursor-pointer"
+                                                                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                                                 title="Declare Class Off for this class"
                                                             >
                                                                 <span>🏖️ Class Off</span>
@@ -5835,78 +5835,78 @@ function AttendancePageContent() {
                                                         ))}
                                                 </div>
                                                 <div className="hidden md:block overflow-x-auto">
-                                                <table className="w-full text-left border-collapse min-w-[850px]">
+                                                <table className="w-full text-left border-collapse min-w-[980px]">
                                                     <thead>
                                                         <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700">
-                                                            <th className="px-5 py-3 text-[10px] font-black text-slate-450 dark:text-slate-400 uppercase tracking-wider">Student</th>
-                                                            <th className="px-5 py-3 text-[10px] font-black text-slate-450 dark:text-slate-400 uppercase tracking-wider">Classroom / Batch</th>
-                                                            <th className="px-5 py-3 text-[10px] font-black text-slate-450 dark:text-slate-400 uppercase tracking-wider">Requested Date</th>
-                                                            <th className="px-5 py-3 text-[10px] font-black text-slate-450 dark:text-slate-400 uppercase tracking-wider">Reason</th>
-                                                            <th className="px-5 py-3 text-[10px] font-black text-slate-450 dark:text-slate-400 uppercase tracking-wider">Status</th>
-                                                            <th className="px-5 py-3 text-[10px] font-black text-slate-450 dark:text-slate-400 uppercase tracking-wider">Alternative Class (Makeup)</th>
-                                                            <th className="px-5 py-3 text-[10px] font-black text-slate-450 dark:text-slate-400 uppercase tracking-wider text-right">Actions</th>
+                                                            <th className="px-4 py-3 text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider min-w-[210px]">Student</th>
+                                                            <th className="px-4 py-3 text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider min-w-[170px]">Classroom / Batch</th>
+                                                            <th className="px-4 py-3 text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">Requested Date</th>
+                                                            <th className="px-4 py-3 text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider min-w-[180px]">Reason</th>
+                                                            <th className="px-4 py-3 text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">Status</th>
+                                                            <th className="px-4 py-3 text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider min-w-[210px]">Alternative Class (Makeup)</th>
+                                                            <th className="px-4 py-3 text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right whitespace-nowrap">Actions</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
                                                         {leaveRequests
                                                             .filter(r => leavesFilter === 'all' || r.status === leavesFilter)
                                                             .map((request) => (
-                                                                <tr key={request.id} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/10 transition-colors">
-                                                                    <td className="px-5 py-4">
+                                                                <tr key={request.id} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/10 transition-colors align-middle">
+                                                                    <td className="px-4 py-4">
                                                                         <div className="flex items-center gap-3">
-                                                                            <div className="size-8 rounded-full bg-[#ecb613]/10 text-[#ecb613] font-bold text-xs flex items-center justify-center overflow-hidden">
+                                                                            <div className="size-8 rounded-full bg-[#ecb613]/10 text-[#ecb613] font-bold text-xs flex items-center justify-center overflow-hidden shrink-0">
                                                                                 {request.users?.profile_pic_url ? (
                                                                                     <img src={request.users.profile_pic_url} alt="" className="size-full object-cover" />
                                                                                 ) : (
                                                                                     request.users?.name?.charAt(0) || 'S'
                                                                                 )}
                                                                             </div>
-                                                                            <div>
-                                                                                <p className="text-xs font-black text-slate-800 dark:text-white leading-tight">{request.users?.name || 'Unknown'}</p>
-                                                                                <p className="text-[10px] text-slate-450 font-semibold">{request.users?.email}</p>
+                                                                            <div className="min-w-0">
+                                                                                <p className="text-xs font-black text-slate-800 dark:text-white leading-snug">{request.users?.name || 'Unknown'}</p>
+                                                                                <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate max-w-[220px]" title={request.users?.email || undefined}>{request.users?.email}</p>
                                                                             </div>
                                                                         </div>
                                                                     </td>
-                                                                    <td className="px-5 py-4 text-xs font-bold text-slate-700 dark:text-slate-350">
+                                                                    <td className="px-4 py-4 text-xs font-bold text-slate-700 dark:text-slate-300 leading-snug">
                                                                         {request.classrooms?.name || 'Unknown Classroom'}
                                                                     </td>
-                                                                    <td className="px-5 py-4 text-xs font-bold text-slate-700 dark:text-slate-350">
+                                                                    <td className="px-4 py-4 text-xs font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
                                                                         {formatLocalDateStr(request.class_date, true)}
                                                                     </td>
-                                                                    <td className="px-5 py-4 text-xs text-slate-550 italic max-w-xs truncate">
+                                                                    <td className="px-4 py-4 text-xs text-slate-600 dark:text-slate-400 italic max-w-xs truncate" title={request.reason || 'No reason provided'}>
                                                                         {request.reason || 'No reason provided'}
                                                                     </td>
-                                                                    <td className="px-5 py-4">
-                                                                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
+                                                                    <td className="px-4 py-4 whitespace-nowrap">
+                                                                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded text-[11px] font-black uppercase tracking-wider ${
                                                                             request.status === 'approved'
-                                                                                ? 'bg-emerald-50 text-emerald-750 dark:bg-emerald-950/20 dark:text-emerald-455'
+                                                                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
                                                                                 : request.status === 'cancelled'
                                                                                     ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                                                                                     : request.status === 'rejected'
-                                                                                        ? 'bg-rose-50 text-rose-750 dark:bg-rose-955/20 dark:text-rose-455'
-                                                                                        : 'bg-amber-50 text-amber-750 dark:bg-amber-955/20 dark:text-amber-455'
+                                                                                        ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/30 dark:text-rose-400'
+                                                                                        : 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400'
                                                                         }`} title={request.cancellation_reason || undefined}>
                                                                             {request.status === 'cancelled' ? 'Cancelled (Class Off)' : request.status}
                                                                         </span>
                                                                     </td>
-                                                                    <td className="px-5 py-4 text-xs">
+                                                                    <td className="px-4 py-4 text-xs">
                                                                         {request.status === 'approved' ? (
                                                                             request.scheduledMakeup ? (
-                                                                                <div className="flex flex-col text-slate-600 dark:text-slate-400">
+                                                                                <div className="flex flex-col gap-0.5 text-slate-600 dark:text-slate-400">
                                                                                     {request.isMakeupCompleted ? (
-                                                                                        <span className="font-extrabold text-emerald-600 dark:text-emerald-450 flex items-center gap-1.5">
-                                                                                            <CheckCircle2 className="w-3.5 h-3.5" /> Attended ({request.makeupAttendanceStatus || 'present'})
+                                                                                        <span className="font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 whitespace-nowrap">
+                                                                                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Attended ({request.makeupAttendanceStatus || 'present'})
                                                                                         </span>
                                                                                     ) : request.isMakeupMissed ? (
-                                                                                        <span className="font-extrabold text-rose-600 dark:text-rose-455 flex items-center gap-1.5">
-                                                                                            <XCircle className="w-3.5 h-3.5" /> Missed Makeup
+                                                                                        <span className="font-extrabold text-rose-600 dark:text-rose-400 flex items-center gap-1.5 whitespace-nowrap">
+                                                                                            <XCircle className="w-3.5 h-3.5 shrink-0" /> Missed Makeup
                                                                                         </span>
                                                                                     ) : (
-                                                                                        <span className="font-extrabold text-amber-600 dark:text-amber-450 flex items-center gap-1.5">
-                                                                                            <Calendar className="w-3.5 h-3.5" /> Scheduled
+                                                                                        <span className="font-extrabold text-amber-600 dark:text-amber-400 flex items-center gap-1.5 whitespace-nowrap">
+                                                                                            <Calendar className="w-3.5 h-3.5 shrink-0" /> Scheduled
                                                                                         </span>
                                                                                     )}
-                                                                                    <span className="text-[10px] mt-0.5 text-slate-500 font-medium">
+                                                                                    <span className="text-[11px] leading-snug text-slate-600 dark:text-slate-400 font-medium">
                                                                                         {formatLocalDateStr(request.scheduledMakeup.override_date)} in {resolveClassroomName(request.scheduledMakeup.target_classroom_id)}
                                                                                     </span>
                                                                                 </div>
@@ -5917,7 +5917,7 @@ function AttendancePageContent() {
                                                                             <span className="text-slate-400 font-mono">—</span>
                                                                         )}
                                                                     </td>
-                                                                    <td className="px-5 py-4 text-right">
+                                                                    <td className="px-4 py-4 text-right whitespace-nowrap">
                                                                         <div className="flex items-center justify-end gap-2">
                                                                             {request.status === 'pending' ? (
                                                                                 <>
@@ -5938,7 +5938,7 @@ function AttendancePageContent() {
                                                                                 </>
                                                                             ) : request.status === 'approved' ? (
                                                                                 request.isMakeupCompleted ? (
-                                                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 rounded-lg text-[10px] font-black uppercase tracking-wider border border-emerald-200 dark:border-emerald-800/40" title="Makeup class completed">
+                                                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 rounded-lg text-[11px] font-black uppercase tracking-wider border border-emerald-200 dark:border-emerald-800/40 whitespace-nowrap shrink-0" title="Makeup class completed">
                                                                                         <Check className="size-3" /> Attended
                                                                                     </span>
                                                                                 ) : request.scheduledMakeup && !request.isMakeupMissed ? (
@@ -5959,7 +5959,7 @@ function AttendancePageContent() {
                                                                                             setEditingMakeupId(request.scheduledMakeup.id?.startsWith('ob_') ? null : request.scheduledMakeup.id);
                                                                                             setShowMakeupModal(true);
                                                                                         }}
-                                                                                        className="px-2.5 py-1 bg-[#ecb613]/10 hover:bg-[#ecb613]/25 text-[#92400e] dark:text-[#ecb613] rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors border border-[#ecb613]/30"
+                                                                                        className="px-2.5 py-1.5 bg-[#ecb613]/10 hover:bg-[#ecb613]/25 text-[#92400e] dark:text-[#ecb613] rounded-lg text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer transition-colors border border-[#ecb613]/30 whitespace-nowrap shrink-0"
                                                                                         title="Reschedule makeup class"
                                                                                     >
                                                                                         <span>Reschedule</span>
@@ -5984,7 +5984,7 @@ function AttendancePageContent() {
                                                                                             setEditingMakeupId(null);
                                                                                             setShowMakeupModal(true);
                                                                                         }}
-                                                                                        className="px-2.5 py-1 bg-[#ecb613] hover:bg-[#ecb613]/90 text-slate-900 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors shadow-xs"
+                                                                                        className="px-2.5 py-1.5 bg-[#ecb613] hover:bg-[#ecb613]/90 text-slate-900 rounded-lg text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer transition-colors shadow-xs whitespace-nowrap shrink-0"
                                                                                         title="Schedule makeup class for this approved leave"
                                                                                     >
                                                                                         <span>Schedule Makeup</span>
@@ -6002,7 +6002,7 @@ function AttendancePageContent() {
                                                                                         setCorrectionLeaveRequest(request);
                                                                                         setShowCorrectionModal(true);
                                                                                     }}
-                                                                                    className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/20 dark:hover:bg-amber-900/30 dark:text-amber-300 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors"
+                                                                                    className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/20 dark:hover:bg-amber-900/30 dark:text-amber-300 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap shrink-0"
                                                                                     title="Admin: Audit-backed leave correction"
                                                                                 >
                                                                                     Correct
