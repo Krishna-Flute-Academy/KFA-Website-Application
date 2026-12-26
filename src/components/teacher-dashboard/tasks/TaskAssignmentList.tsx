@@ -9,6 +9,7 @@ import { AssignmentBatch, TaskSubmission, Classroom, formatDateForInput } from '
 import TaskStudentsModal from './TaskStudentsModal';
 import AutoLinkText from '../../../components/common/AutoLinkText';
 import { formatRecipientSummary } from '../../../lib/assignment-service';
+import { sortClassroomsByDayAndTime } from '../../../lib/classroomSort';
 
 interface TaskAssignmentListProps {
     batches: AssignmentBatch[];
@@ -54,7 +55,7 @@ export default function TaskAssignmentList({
             }
         });
 
-        return Array.from(classMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+        return sortClassroomsByDayAndTime(Array.from(classMap.values()));
     }, [batches]);
 
     // Group batches by task title (so multiple classrooms assigned the same task are presented cleanly together)

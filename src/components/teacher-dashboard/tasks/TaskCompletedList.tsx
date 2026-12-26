@@ -6,6 +6,7 @@ import {
     ArrowUpDown, PlayCircle, ExternalLink 
 } from 'lucide-react';
 import { TaskSubmission, Classroom } from './types';
+import { sortClassroomsByDayAndTime } from '../../../lib/classroomSort';
 
 interface TaskCompletedListProps {
     submissions: TaskSubmission[];
@@ -48,7 +49,7 @@ export default function TaskCompletedList({
             }
         });
 
-        return Array.from(classMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+        return sortClassroomsByDayAndTime(Array.from(classMap.values()));
     }, [completedSubmissions]);
 
     // Apply filters

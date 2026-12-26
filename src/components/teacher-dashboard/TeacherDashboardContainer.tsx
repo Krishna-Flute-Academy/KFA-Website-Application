@@ -417,7 +417,7 @@ export default function TeacherDashboardContainer() {
             const weekExcusedAttReq = supabaseAuth
                 .from('attendance')
                 .select('student_id, classroom_id, date, on_behalf_of_date')
-                .eq('status', 'excused')
+                .in('status', ['excused', 'absent'])
                 .or(`and(date.gte.${excuseWindowStartStr},date.lte.${excuseWindowEndStr}),and(on_behalf_of_date.gte.${excuseWindowStartStr},on_behalf_of_date.lte.${excuseWindowEndStr})`);
 
             const weekHolidaysReq = supabaseAuth

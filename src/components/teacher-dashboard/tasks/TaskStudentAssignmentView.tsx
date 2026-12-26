@@ -7,6 +7,7 @@ import {
     Edit2, ChevronRight, Sparkles, User, RefreshCw
 } from 'lucide-react';
 import { Student, Classroom, AssignmentBatch, TaskSubmission, formatDateForInput } from './types';
+import { sortClassroomsByDayAndTime } from '../../../lib/classroomSort';
 import { 
     deriveStudentAssignmentStatus, 
     computeStudentAssignmentMetrics, 
@@ -58,7 +59,7 @@ export default function TaskStudentAssignmentView({
 
     // Active classrooms for dropdown
     const availableClassrooms = useMemo(() => {
-        return [...classrooms].sort((a, b) => a.name.localeCompare(b.name));
+        return sortClassroomsByDayAndTime(classrooms);
     }, [classrooms]);
 
     // Pre-calculate effective assignments for each student

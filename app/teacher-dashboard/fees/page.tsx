@@ -67,15 +67,25 @@ interface TeacherProfileSummary {
     profile_pic_url?: string | null;
 }
 
+interface FeesOperationalCache {
+    attendanceByStudent: Map<string, any[]>;
+    overridesByStudent: Map<string, any[]>;
+    leavesByStudent: Map<string, any[]>;
+    batchSchedules: any[];
+    classroomHolidays: any[];
+}
+
 interface FeesDashboardCache {
     cacheVersion: number;
+    hydratedFromServer: boolean;
     teacherProfile: TeacherProfileSummary | null;
     students: StudentFeesData[];
     payments: PaymentRecord[];
     studentMetricsMap: Record<string, StudentFeeCycleMetrics>;
+    operationalCache?: FeesOperationalCache | null;
 }
 
-// Module-level in-memory SWR cache for 0ms instant navigation within the same session
+// Module-level in-memory cache: loads from DB once per session; subsequent visits render in 0ms with 0 DB queries
 let feesMemoryCache: FeesDashboardCache | null = null;
 
 export default function FeesManagementDashboard() {
@@ -91,17 +101,18 @@ export default function FeesManagementDashboard() {
     const [showMobileFilters, setShowMobileFilters] = useState(false);
 
     // Operational data cache & fetch coalescing refs (keeps ledger modal instant & avoids duplicate reloads)
-    const operationalCacheRef = useRef<{
-        attendanceByStudent: Map<string, any[]>;
-        overridesByStudent: Map<string, any[]>;
-        leavesByStudent: Map<string, any[]>;
-        batchSchedules: any[];
-        classroomHolidays: any[];
-    } | null>(null);
+    const operationalCacheRef = useRef<FeesOperationalCache | null>(feesMemoryCache?.operationalCache ?? null);
+    const studentsRef = useRef<StudentFeesData[]>(students);
+    const paymentsRef = useRef<PaymentRecord[]>(payments);
+    const studentMetricsMapRef = useRef<Record<string, StudentFeeCycleMetrics>>(studentMetricsMap);
+    useEffect(() => { studentsRef.current = students; }, [students]);
+    useEffect(() => { paymentsRef.current = payments; }, [payments]);
+    useEffect(() => { studentMetricsMapRef.current = studentMetricsMap; }, [studentMetricsMap]);
     const inFlightFetchRef = useRef(false);
     const pendingRefetchRef = useRef(false);
     const lastLocalMutationAtRef = useRef(0);
     const realtimeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const pendingRealtimeStudentIdsRef = useRef<Set<string>>(new Set());
     
     // UI Filters & Sorting
     type SortField = 'name' | 'join_date' | 'fees_basis' | 'fees_classes_paid' | 'next_collection' | 'fees_amount' | 'status' | 'latest_payment';
@@ -331,7 +342,7 @@ export default function FeesManagementDashboard() {
     useEffect(() => {
         let isMounted = true;
 
-        // Instant SWR cache hydration so Fees page renders in 0ms on revisit while fresh data loads in background
+        // Instant SWR cache hydration so Fees page renders in 0ms on cold start while first live fetch runs once
         if (!feesMemoryCache) {
             try {
                 const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem('kfa_fees_dashboard_cache_v2') : null;
@@ -340,10 +351,12 @@ export default function FeesManagementDashboard() {
                     if (cached?.cacheVersion === 2 && Array.isArray(cached.students) && Array.isArray(cached.payments)) {
                         feesMemoryCache = {
                             cacheVersion: 2,
+                            hydratedFromServer: false,
                             teacherProfile: cached.teacherProfile || null,
                             students: cached.students,
                             payments: cached.payments,
-                            studentMetricsMap: cached.studentMetricsMap || {}
+                            studentMetricsMap: cached.studentMetricsMap || {},
+                            operationalCache: null
                         };
                         if (cached.teacherProfile) setTeacherProfile(cached.teacherProfile);
                         setStudents(cached.students);
@@ -366,6 +379,11 @@ export default function FeesManagementDashboard() {
                 }
 
                 const userId = session.user.id;
+                // Skip redundant profile DB query if already verified in this session's memory cache
+                if (feesMemoryCache?.hydratedFromServer && feesMemoryCache.teacherProfile?.id === userId && feesMemoryCache.teacherProfile.role === 'admin') {
+                    return;
+                }
+
                 const { data: profile, error: profileError } = await supabaseAuth
                     .from('users')
                     .select('name, email, phone, role, profile_pic_url')
@@ -397,22 +415,32 @@ export default function FeesManagementDashboard() {
 
         initDashboard();
 
-        // 2. Persistent Single Realtime Subscription Channel (debounced & deduplicated)
+        // 2. Persistent Single Realtime Subscription Channel (targeted per-student updates only — never full DB reload)
         const feesChannel = supabaseAuth
             .channel('admin-fees-payments-realtime')
             .on(
                 'postgres_changes',
                 { event: '*', schema: 'public', table: 'fees_payments' },
-                () => {
+                (payload: any) => {
                     // Skip duplicate reload triggered by our own payment mutation
                     if (Date.now() - lastLocalMutationAtRef.current < 1500) {
                         return;
+                    }
+                    const changedStudentId = payload?.new?.student_id || payload?.old?.student_id || null;
+                    if (changedStudentId) {
+                        pendingRealtimeStudentIdsRef.current.add(changedStudentId);
                     }
                     if (realtimeDebounceRef.current) {
                         clearTimeout(realtimeDebounceRef.current);
                     }
                     realtimeDebounceRef.current = setTimeout(() => {
-                        fetchDataRef.current?.();
+                        const studentIds = Array.from(pendingRealtimeStudentIdsRef.current);
+                        pendingRealtimeStudentIdsRef.current.clear();
+                        if (studentIds.length > 0 && studentIds.length <= 5) {
+                            studentIds.forEach(sid => refreshSingleStudentRef.current?.(sid));
+                        } else {
+                            fetchDataRef.current?.();
+                        }
                     }, 400);
                 }
             )
@@ -688,18 +716,26 @@ export default function FeesManagementDashboard() {
                 });
                 setStudentMetricsMap(newMetrics);
 
-                // Persist in-memory & localStorage SWR cache for 0ms mount on subsequent visits
+                // Persist in-memory (including operationalCache) & localStorage cache so revisits need 0 DB queries
                 const cachePayload: FeesDashboardCache = {
                     cacheVersion: 2,
+                    hydratedFromServer: true,
                     teacherProfile: teacherProfileRef.current,
                     students: formatted,
                     payments: paymentsList,
-                    studentMetricsMap: newMetrics
+                    studentMetricsMap: newMetrics,
+                    operationalCache: operationalCacheRef.current
                 };
                 feesMemoryCache = cachePayload;
                 try {
                     if (typeof window !== 'undefined') {
-                        localStorage.setItem('kfa_fees_dashboard_cache_v2', JSON.stringify(cachePayload));
+                        localStorage.setItem('kfa_fees_dashboard_cache_v2', JSON.stringify({
+                            cacheVersion: 2,
+                            teacherProfile: teacherProfileRef.current,
+                            students: formatted,
+                            payments: paymentsList,
+                            studentMetricsMap: newMetrics
+                        }));
                     }
                 } catch {
                     // Ignore storage quota errors
@@ -720,13 +756,149 @@ export default function FeesManagementDashboard() {
         }
     }, [teacherProfileId]);
 
+    // 3b. Targeted Single-Student Refresh: queries ONLY 1 student's row + payments when a payment changes (no full DB reload!)
+    const refreshSingleStudent = useCallback(async (studentId: string) => {
+        if (!studentId) return;
+        try {
+            const [studentRes, studentPaymentsRes] = await Promise.all([
+                supabaseAuth
+                    .from('users')
+                    .select(`
+                        id,
+                        name,
+                        email,
+                        phone,
+                        join_date,
+                        fees_basis,
+                        fees_amount,
+                        fees_collection_date,
+                        fees_classes_paid,
+                        profile_pic_url,
+                        status,
+                        classroom_students(
+                            classroom_id,
+                            joined_at,
+                            classrooms(id, name, type)
+                        )
+                    `)
+                    .eq('id', studentId)
+                    .single(),
+                supabaseAuth
+                    .from('fees_payments')
+                    .select('id, student_id, amount, payment_date, payment_method, classes_added, notes, status, created_at')
+                    .eq('student_id', studentId)
+                    .order('payment_date', { ascending: false })
+                    .order('id', { ascending: true })
+            ]);
+
+            const freshPayments = (studentPaymentsRes.data || []) as PaymentRecord[];
+            const nextPayments = [
+                ...paymentsRef.current.filter(p => p.student_id !== studentId),
+                ...freshPayments
+            ].sort((a, b) => (b.payment_date || '').localeCompare(a.payment_date || ''));
+            setPayments(nextPayments);
+
+            let updatedStudent: StudentFeesData | null = null;
+            if (studentRes.data) {
+                const s: any = studentRes.data;
+                const enrollments = s.classroom_students || [];
+                const permRef = enrollments.find((cs: any) => {
+                    const room = Array.isArray(cs.classrooms) ? cs.classrooms[0] : cs.classrooms;
+                    return room && room.type !== 'learning_circle' && room.type !== 'temporary';
+                }) || enrollments[0];
+                const studentClassroom = permRef?.classrooms;
+                const room = Array.isArray(studentClassroom) ? studentClassroom[0] : studentClassroom;
+                const joinDateVal = s.join_date || s.created_at?.split('T')[0] || new Date().toISOString().split('T')[0];
+                const derivedCollectionDate = s.fees_collection_date
+                    ? Number(s.fees_collection_date)
+                    : (joinDateVal ? new Date(joinDateVal).getDate() : 1);
+
+                updatedStudent = {
+                    id: s.id,
+                    name: s.name,
+                    email: s.email || '',
+                    phone: s.phone || '',
+                    profile_pic_url: s.profile_pic_url,
+                    join_date: joinDateVal,
+                    fees_basis: s.fees_basis || 'monthly',
+                    fees_amount: Number(s.fees_amount) || 0,
+                    fees_collection_date: derivedCollectionDate,
+                    fees_classes_paid: Number(s.fees_classes_paid) || 0,
+                    batch_name: room?.name || 'Unassigned',
+                    classroom_students_raw: enrollments
+                };
+            }
+
+            const nextStudents = updatedStudent
+                ? studentsRef.current.map(st => st.id === studentId ? updatedStudent! : st)
+                : studentsRef.current;
+            setStudents(nextStudents);
+
+            const targetStudent = updatedStudent || nextStudents.find(st => st.id === studentId);
+            const nextMetricsMap = { ...studentMetricsMapRef.current };
+            if (targetStudent && operationalCacheRef.current) {
+                const op = operationalCacheRef.current;
+                const sClassrooms = (targetStudent.classroom_students_raw || []).map((cs: any) => ({
+                    id: cs.classroom_id || cs.classrooms?.id,
+                    name: cs.classrooms?.name,
+                    type: cs.classrooms?.type,
+                    joined_at: cs.joined_at
+                }));
+                nextMetricsMap[studentId] = calculateStudentFeeCycleMetrics({
+                    student: targetStudent,
+                    classrooms: sClassrooms,
+                    batchSchedules: op.batchSchedules,
+                    attendance: op.attendanceByStudent.get(studentId) || [],
+                    overrides: op.overridesByStudent.get(studentId) || [],
+                    leaveRequests: op.leavesByStudent.get(studentId) || [],
+                    classroomHolidays: op.classroomHolidays,
+                    payments: freshPayments,
+                    today: new Date()
+                });
+                setStudentMetricsMap(nextMetricsMap);
+            }
+
+            // Keep memory + localStorage cache in sync without re-fetching all students
+            feesMemoryCache = {
+                cacheVersion: 2,
+                hydratedFromServer: true,
+                teacherProfile: teacherProfileRef.current,
+                students: nextStudents,
+                payments: nextPayments,
+                studentMetricsMap: nextMetricsMap,
+                operationalCache: operationalCacheRef.current
+            };
+            try {
+                if (typeof window !== 'undefined') {
+                    localStorage.setItem('kfa_fees_dashboard_cache_v2', JSON.stringify({
+                        cacheVersion: 2,
+                        teacherProfile: teacherProfileRef.current,
+                        students: nextStudents,
+                        payments: nextPayments,
+                        studentMetricsMap: nextMetricsMap
+                    }));
+                }
+            } catch {
+                // Ignore storage quota errors
+            }
+        } catch (err) {
+            console.error('Error refreshing single student fees:', err);
+        }
+    }, []);
+
     const fetchDataRef = useRef(fetchData);
     useEffect(() => {
         fetchDataRef.current = fetchData;
     }, [fetchData]);
 
+    const refreshSingleStudentRef = useRef(refreshSingleStudent);
     useEffect(() => {
-        if (teacherProfileId) {
+        refreshSingleStudentRef.current = refreshSingleStudent;
+    }, [refreshSingleStudent]);
+
+    // Only fetch from database on the FIRST load of the session; revisits use cached memory with 0 DB calls
+    useEffect(() => {
+        if (teacherProfileId && !feesMemoryCache?.hydratedFromServer) {
             fetchData();
         }
     }, [teacherProfileId, fetchData]);
@@ -1180,9 +1352,9 @@ export default function FeesManagementDashboard() {
             setShowPaymentModal(false);
             setPendingPaymentToReconcile(null);
             
-            // Refresh data (mark local mutation so realtime channel doesn't trigger a duplicate reload)
+            // Refresh ONLY this student (2 tiny queries instead of reloading the entire database)
             lastLocalMutationAtRef.current = Date.now();
-            fetchData();
+            refreshSingleStudent(selectedStudent.id);
         } catch (err: any) {
             console.error('Error saving payment:', err);
             setAlertMessage({ type: 'error', text: `Failed to record payment: ${err.message}` });
@@ -1469,10 +1641,10 @@ export default function FeesManagementDashboard() {
 
             setAlertMessage({ type: 'success', text: `Payment approved and balance updated.` });
             
-            // Refresh local modal state
+            // Refresh local modal state & ONLY this student
             setStudentPayments(prev => prev.map(p => p.id === paymentId ? { ...p, status: 'approved', classes_added: classesToAdd } : p));
             lastLocalMutationAtRef.current = Date.now();
-            fetchData();
+            refreshSingleStudent(studentId);
         } catch (err: any) {
             console.error('Error approving payment:', err);
             setAlertMessage({ type: 'error', text: `Failed to approve payment: ${err.message}` });
@@ -1507,7 +1679,10 @@ export default function FeesManagementDashboard() {
             });
             setStudentPayments(prev => prev.map(p => p.id === paymentId ? { ...p, status: 'rejected' } : p));
             lastLocalMutationAtRef.current = Date.now();
-            fetchData();
+            const targetStudentId = selectedStudent?.id || paymentsRef.current.find(p => p.id === paymentId)?.student_id;
+            if (targetStudentId) {
+                refreshSingleStudent(targetStudentId);
+            }
         } catch (err: any) {
             console.error('Error rejecting payment:', err);
             setAlertMessage({ type: 'error', text: `Failed to reject payment: ${err.message}` });
@@ -1540,9 +1715,10 @@ export default function FeesManagementDashboard() {
                 text: `Fee record (₹${pay.amount}) reversed successfully and credits adjusted.`
             });
 
-            // Refresh global data
+            // Refresh ONLY this student's payments & balance
+            setStudentPayments(prev => prev.filter(p => p.id !== pay.id));
             lastLocalMutationAtRef.current = Date.now();
-            fetchData();
+            refreshSingleStudent(selectedStudent.id);
         } catch (err: any) {
             console.error('Error voiding fee payment record:', err);
             setAlertMessage({ type: 'error', text: `Failed to void payment record: ${err.message || err}` });
@@ -1582,6 +1758,16 @@ export default function FeesManagementDashboard() {
                                     <p className="admin-page-subtitle">Track joining dates, collection cycles, payments history, and prepaid class balances.</p>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick={() => fetchData()}
+                                        disabled={isRefreshing || isSyncingMetrics}
+                                        className="flex items-center gap-1.5 px-3 py-2.5 bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold rounded-xl text-xs shadow-xs transition-all cursor-pointer border border-slate-200 dark:border-slate-700 shrink-0 disabled:opacity-60"
+                                        title="Manually sync latest data from server"
+                                    >
+                                        <RefreshCw className={`size-3.5 text-[#b45309] dark:text-[#ecb613] ${(isRefreshing || isSyncingMetrics) ? 'animate-spin' : ''}`} />
+                                        <span>Refresh</span>
+                                    </button>
                                     <button
                                         type="button"
                                         onClick={() => setShowColumnManager(true)}

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { supabaseAuth } from '../../../lib/supabase-auth';
+import { sortClassroomsByDayAndTime, parseDayAndStartFromClassroom } from '../../../lib/classroomSort';
 import { Calendar, AlertCircle, X, Clock, HelpCircle, Layers, CheckSquare } from 'lucide-react';
 
 interface DeclareHolidayModalProps {
@@ -101,11 +102,12 @@ export default function DeclareHolidayModal({
                     return;
                 }
 
+                const sortedPermanentRooms = sortClassroomsByDayAndTime(permanentRooms);
                 if (isMounted) {
-                    setAllRooms(permanentRooms.map((r: any) => ({ id: r.id, name: r.name })));
+                    setAllRooms(sortedPermanentRooms.map((r: any) => ({ id: r.id, name: r.name })));
                 }
 
-                const roomIds = permanentRooms.map((r: any) => r.id);
+                const roomIds = sortedPermanentRooms.map((r: any) => r.id);
 
                 const { data: schedules, error: schedErr } = await supabaseAuth
                     .from('batch_schedules')
@@ -116,23 +118,35 @@ export default function DeclareHolidayModal({
                 if (schedErr) throw schedErr;
 
                 const schedMap = new Map<string, string>();
+                const schedStartMinutesMap = new Map<string, number>();
                 for (const s of (schedules || [])) {
                     const start = s.start_time ? s.start_time.slice(0, 5) : '';
                     const end = s.end_time ? s.end_time.slice(0, 5) : '';
                     const timeStr = start && end ? `${start} - ${end}` : start || 'Scheduled';
                     schedMap.set(s.classroom_id, timeStr);
+                    if (start && start.includes(':')) {
+                        const [hh, mm] = start.split(':').map(Number);
+                        if (!isNaN(hh) && !isNaN(mm)) {
+                            schedStartMinutesMap.set(s.classroom_id, hh * 60 + mm);
+                        }
+                    }
                 }
 
-                const eligible: EligibleClassroom[] = [];
-                for (const r of permanentRooms) {
+                const eligible: (EligibleClassroom & { sortMinutes: number })[] = [];
+                for (const r of sortedPermanentRooms) {
                     if (schedMap.has(r.id) || (classroomId && r.id === classroomId)) {
                         eligible.push({
                             id: r.id,
                             name: r.name,
-                            scheduleTime: schedMap.get(r.id) || 'Current Classroom'
+                            scheduleTime: schedMap.get(r.id) || 'Current Classroom',
+                            sortMinutes: schedStartMinutesMap.get(r.id) ?? parseDayAndStartFromClassroom(r).startTimeMinutes
                         });
                     }
                 }
+                eligible.sort((a, b) => {
+                    if (a.sortMinutes !== b.sortMinutes) return a.sortMinutes - b.sortMinutes;
+                    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+                });
 
                 if (isMounted) {
                     setEligibleClassrooms(eligible);

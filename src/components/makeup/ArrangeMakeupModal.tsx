@@ -28,6 +28,17 @@ import {
     formatTime12hr,
     PermanentClassroomOption
 } from '../../lib/makeup-sessions';
+import { parseDayAndStartFromClassroom } from '../../lib/classroomSort';
+
+function parseStartTimeMinutes24(timeStr?: string | null): number | null {
+    if (!timeStr) return null;
+    const parts = String(timeStr).trim().split(':');
+    if (parts.length < 2) return null;
+    const h = parseInt(parts[0], 10);
+    const m = parseInt(parts[1], 10);
+    if (isNaN(h) || isNaN(m)) return null;
+    return h * 60 + m;
+}
 
 const getLocalTodayDate = (): string => {
     const now = new Date();
@@ -175,7 +186,7 @@ export const ArrangeMakeupModal: React.FC<ArrangeMakeupModalProps> = ({
         );
         const altMap = new Map(altHolidays.map((h: any) => [h.classroom_id, h]));
 
-        const results: Array<PermanentClassroomOption & { isAlternative: boolean; altTiming?: string }> = [];
+        const results: Array<PermanentClassroomOption & { isAlternative: boolean; altTiming?: string; sortMinutes: number }> = [];
 
         for (const room of permanentClassrooms) {
             // Exclude the student's own classroom (and its whole-class alternative session):
@@ -185,9 +196,11 @@ export const ArrangeMakeupModal: React.FC<ArrangeMakeupModalProps> = ({
             }
             if (room.isSpecialSession) {
                 if (room.classDate === makeupDate) {
+                    const mins = parseStartTimeMinutes24(room.startTime) ?? parseDayAndStartFromClassroom(room).startTimeMinutes;
                     results.push({
                         ...room,
-                        isAlternative: false
+                        isAlternative: false,
+                        sortMinutes: mins
                     });
                 }
             } else {
@@ -196,36 +209,45 @@ export const ArrangeMakeupModal: React.FC<ArrangeMakeupModalProps> = ({
                     const altTiming = alt.alternative_start_time
                         ? `${formatTime12hr(alt.alternative_start_time)}${alt.alternative_end_time ? ' - ' + formatTime12hr(alt.alternative_end_time) : ''}`
                         : room.scheduleSummary;
+                    const daySched = (room.schedules || []).find((s: any) => s.day_of_week === dayOfWeek);
+                    const mins = parseStartTimeMinutes24(alt.alternative_start_time)
+                        ?? parseStartTimeMinutes24(daySched?.start_time)
+                        ?? parseDayAndStartFromClassroom(room).startTimeMinutes;
                     results.push({
                         ...room,
                         isAlternative: true,
-                        altTiming
+                        altTiming,
+                        sortMinutes: mins
                     });
                 } else if (room.daysOfWeek && room.daysOfWeek.includes(dayOfWeek)) {
+                    const daySched = (room.schedules || []).find((s: any) => s.day_of_week === dayOfWeek);
+                    const mins = parseStartTimeMinutes24(daySched?.start_time)
+                        ?? parseDayAndStartFromClassroom(room).startTimeMinutes;
                     results.push({
                         ...room,
-                        isAlternative: false
+                        isAlternative: false,
+                        sortMinutes: mins
                     });
                 }
             }
         }
 
-        // Sort: Alternative classes first, then by name
+        // Sort strictly chronologically by start time (e.g. 8:00 AM -> 9:00 AM -> 10:00 AM -> ... -> 8:30 PM),
+        // with natural numeric name tie-breaker (Slot 1, Slot 2, ..., Slot 10)
         return results.sort((a, b) => {
-            if (a.isAlternative && !b.isAlternative) return -1;
-            if (!a.isAlternative && b.isAlternative) return 1;
-            return a.name.localeCompare(b.name);
+            if (a.sortMinutes !== b.sortMinutes) {
+                return a.sortMinutes - b.sortMinutes;
+            }
+            return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
         });
     }, [makeupDate, permanentClassrooms, activeAlternativeHolidays, missedSession.classroomId]);
 
-    // Auto-select classroom when available classes update
+    // Auto-select earliest available classroom when list updates
     useEffect(() => {
         if (availableClassesOnDate.length > 0) {
             const currentStillValid = availableClassesOnDate.some(r => r.id === selectedClassroomId);
             if (!currentStillValid) {
-                // Prefer alternative class if available, else first class
-                const defaultPick = availableClassesOnDate.find(r => r.isAlternative) || availableClassesOnDate[0];
-                setSelectedClassroomId(defaultPick.id);
+                setSelectedClassroomId(availableClassesOnDate[0].id);
             }
         } else {
             setSelectedClassroomId('');

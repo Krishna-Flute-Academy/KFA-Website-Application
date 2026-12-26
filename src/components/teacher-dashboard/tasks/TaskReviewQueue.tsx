@@ -6,6 +6,7 @@ import {
     Inbox, Users, ArrowUpDown, ChevronRight, RotateCcw, Award
 } from 'lucide-react';
 import { TaskSubmission, Classroom } from './types';
+import { sortClassroomsByDayAndTime } from '../../../lib/classroomSort';
 import StudentSubmissionRow, { StudentSubmissionCard } from './StudentSubmissionRow';
 import ClassroomSubmissionGroup from './ClassroomSubmissionGroup';
 
@@ -79,7 +80,7 @@ export default function TaskReviewQueue({
             }
         });
 
-        return Array.from(classMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+        return sortClassroomsByDayAndTime(Array.from(classMap.values()));
     }, [activeSubmissionsList]);
 
     // Apply classroom and search query filters

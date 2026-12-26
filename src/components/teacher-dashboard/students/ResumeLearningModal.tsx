@@ -12,6 +12,7 @@ import {
     Loader2, 
     Info 
 } from 'lucide-react';
+import { sortClassroomsByDayAndTime } from '../../../lib/classroomSort';
 import { supabaseAuth } from '../../../lib/supabase-auth';
 import { calculateResumedFeeDueDate } from '../../../lib/fee-utils';
 
@@ -62,14 +63,15 @@ export const ResumeLearningModal: React.FC<ResumeLearningModalProps> = ({
         setMounted(true);
     }, []);
 
-    // Filter out Learning Circle and temporary classrooms
+    // Filter out Learning Circle and temporary classrooms, sorted chronologically by day & start time
     const eligibleClassrooms = useMemo(() => {
-        return (classrooms || []).filter(c => {
+        const filtered = (classrooms || []).filter(c => {
             const name = (c.name || '').toLowerCase();
             return c.type !== 'learning_circle' && 
                    c.type !== 'temporary' && 
                    !name.includes('learning circle');
         });
+        return sortClassroomsByDayAndTime(filtered);
     }, [classrooms]);
 
     useEffect(() => {
