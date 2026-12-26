@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseAuth } from '../../../src/lib/supabase-auth';
-import { Loader2, Plus, Calendar, Clock, DollarSign, Users, AlertTriangle, AlertCircle, ShieldCheck, Mail, History, Send, Check, Trash2, Download, FileSpreadsheet, TrendingUp, BarChart3, Shield, Columns3 } from 'lucide-react';
+import { Loader2, Plus, Calendar, Clock, DollarSign, Users, AlertTriangle, AlertCircle, ShieldCheck, Mail, History, Send, Check, Trash2, Download, FileSpreadsheet, TrendingUp, BarChart3, Shield, Columns3, SlidersHorizontal, ArrowUpDown, RefreshCw } from 'lucide-react';
 import TeacherSidebar from '../../../src/components/TeacherSidebar';
 import TeacherHeader from '../../../src/components/TeacherHeader';
 import { getStudentFeeStatus, calculateClassesAdded, getStudentBillingCycle, calculateStudentFeeCycleMetrics, getStudentFeeCycleLedger, StudentFeeCycleMetrics, FeeCycleLedgerReport } from '../../../src/lib/fee-utils';
@@ -58,15 +58,37 @@ interface NotificationRecord {
     status: string;
 }
 
+interface TeacherProfileSummary {
+    id: string;
+    name: string;
+    email: string;
+    phone?: string | null;
+    role?: string;
+    profile_pic_url?: string | null;
+}
+
+interface FeesDashboardCache {
+    cacheVersion: number;
+    teacherProfile: TeacherProfileSummary | null;
+    students: StudentFeesData[];
+    payments: PaymentRecord[];
+    studentMetricsMap: Record<string, StudentFeeCycleMetrics>;
+}
+
+// Module-level in-memory SWR cache for 0ms instant navigation within the same session
+let feesMemoryCache: FeesDashboardCache | null = null;
+
 export default function FeesManagementDashboard() {
     const router = useRouter();
-    const [loading, setLoading] = useState(true);
-    const [teacherProfile, setTeacherProfile] = useState<{ id: string; name: string; email: string; phone?: string | null; role?: string; profile_pic_url?: string | null } | null>(null);
-    const [students, setStudents] = useState<StudentFeesData[]>([]);
-    const [payments, setPayments] = useState<PaymentRecord[]>([]);
-    const [studentMetricsMap, setStudentMetricsMap] = useState<Record<string, StudentFeeCycleMetrics>>({});
+    const [loading, setLoading] = useState(() => !(feesMemoryCache && feesMemoryCache.students.length > 0));
+    const [teacherProfile, setTeacherProfile] = useState<TeacherProfileSummary | null>(() => feesMemoryCache?.teacherProfile ?? null);
+    const [students, setStudents] = useState<StudentFeesData[]>(() => feesMemoryCache?.students ?? []);
+    const [payments, setPayments] = useState<PaymentRecord[]>(() => feesMemoryCache?.payments ?? []);
+    const [studentMetricsMap, setStudentMetricsMap] = useState<Record<string, StudentFeeCycleMetrics>>(() => feesMemoryCache?.studentMetricsMap ?? {});
     
     const [isRefreshing, setIsRefreshing] = useState(false);
+    const [isSyncingMetrics, setIsSyncingMetrics] = useState(false);
+    const [showMobileFilters, setShowMobileFilters] = useState(false);
 
     // Operational data cache & fetch coalescing refs (keeps ledger modal instant & avoids duplicate reloads)
     const operationalCacheRef = useRef<{
@@ -310,20 +332,29 @@ export default function FeesManagementDashboard() {
         let isMounted = true;
 
         // Instant SWR cache hydration so Fees page renders in 0ms on revisit while fresh data loads in background
-        try {
-            const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem('kfa_fees_dashboard_cache_v2') : null;
-            if (cachedRaw) {
-                const cached = JSON.parse(cachedRaw);
-                if (cached?.cacheVersion === 2 && Array.isArray(cached.students) && Array.isArray(cached.payments)) {
-                    if (cached.teacherProfile) setTeacherProfile(cached.teacherProfile);
-                    setStudents(cached.students);
-                    setPayments(cached.payments);
-                    if (cached.studentMetricsMap) setStudentMetricsMap(cached.studentMetricsMap);
-                    setLoading(false);
+        if (!feesMemoryCache) {
+            try {
+                const cachedRaw = typeof window !== 'undefined' ? localStorage.getItem('kfa_fees_dashboard_cache_v2') : null;
+                if (cachedRaw) {
+                    const cached = JSON.parse(cachedRaw);
+                    if (cached?.cacheVersion === 2 && Array.isArray(cached.students) && Array.isArray(cached.payments)) {
+                        feesMemoryCache = {
+                            cacheVersion: 2,
+                            teacherProfile: cached.teacherProfile || null,
+                            students: cached.students,
+                            payments: cached.payments,
+                            studentMetricsMap: cached.studentMetricsMap || {}
+                        };
+                        if (cached.teacherProfile) setTeacherProfile(cached.teacherProfile);
+                        setStudents(cached.students);
+                        setPayments(cached.payments);
+                        if (cached.studentMetricsMap) setStudentMetricsMap(cached.studentMetricsMap);
+                        setLoading(false);
+                    }
                 }
+            } catch {
+                // Ignore malformed cache
             }
-        } catch {
-            // Ignore malformed cache
         }
 
         const initDashboard = async () => {
@@ -402,7 +433,9 @@ export default function FeesManagementDashboard() {
         teacherProfileRef.current = teacherProfile;
     }, [teacherProfile]);
 
-    // 3. Fast Data Fetching (Parallelized, Coalesced, Client-Side Instant Search/Filter)
+    // 3. Fast Two-Phase Data Fetching:
+    //    Phase 1 (Fast Core): Students + Payments -> renders UI immediately without waiting on historical attendance.
+    //    Phase 2 (Background): Operational tables (attendance, schedules, holidays, overrides, leaves) -> hydrates exact cycle metrics smoothly.
     const fetchData = useCallback(async () => {
         if (!teacherProfileId) return;
         if (inFlightFetchRef.current) {
@@ -454,27 +487,8 @@ export default function FeesManagementDashboard() {
                 return { data: all, error: null };
             };
 
-            // Fetch ALL 7 independent datasets in ONE single parallel round-trip (with automatic pagination past 1,000 rows)
-            const [studentsRes, paymentsRes, schedRes, holidaysRes, attRes, ovRes, lvsRes] = await Promise.all([
-                studentsQuery,
-                fetchAllRows((from, to) =>
-                    supabaseAuth
-                        .from('fees_payments')
-                        .select(`
-                            id,
-                            student_id,
-                            amount,
-                            payment_date,
-                            payment_method,
-                            classes_added,
-                            notes,
-                            status,
-                            created_at
-                        `)
-                        .order('payment_date', { ascending: false })
-                        .order('id', { ascending: true })
-                        .range(from, to)
-                ),
+            // Start Phase 2 operational queries in parallel right away, but DON'T block Phase 1 rendering on them!
+            const phase2Promise = Promise.all([
                 supabaseAuth
                     .from('batch_schedules')
                     .select('id, classroom_id, day_of_week, start_time, end_time'),
@@ -506,8 +520,37 @@ export default function FeesManagementDashboard() {
                 )
             ]);
 
+            // Phase 1: Await only students + payments so the dashboard renders immediately
+            const [studentsRes, paymentsRes] = await Promise.all([
+                studentsQuery,
+                fetchAllRows((from, to) =>
+                    supabaseAuth
+                        .from('fees_payments')
+                        .select(`
+                            id,
+                            student_id,
+                            amount,
+                            payment_date,
+                            payment_method,
+                            classes_added,
+                            notes,
+                            status,
+                            created_at
+                        `)
+                        .order('payment_date', { ascending: false })
+                        .order('id', { ascending: true })
+                        .range(from, to)
+                )
+            ]);
+
+            const paymentsList = (paymentsRes.data || []) as PaymentRecord[];
+            if (paymentsRes.data) {
+                setPayments(paymentsList);
+            }
+
+            let formatted: StudentFeesData[] = [];
             if (studentsRes.data) {
-                const formatted: StudentFeesData[] = studentsRes.data
+                formatted = studentsRes.data
                     .filter((s: any) => {
                         // 1. Student must be operationally active
                         if (!isStudentOperationallyActive(s.status)) return false;
@@ -558,106 +601,109 @@ export default function FeesManagementDashboard() {
                         };
                     });
                 setStudents(formatted);
+            }
 
-                const paymentsList = (paymentsRes.data || []) as PaymentRecord[];
+            // Phase 1 complete: unblock UI immediately so cards, table, stats & chart show smoothly
+            setLoading(false);
+
+            // Phase 2: Await operational queries (already in flight) & compute exact cycle metrics
+            setIsSyncingMetrics(true);
+            const [schedRes, holidaysRes, attRes, ovRes, lvsRes] = await phase2Promise;
+
+            if (formatted.length > 0) {
                 const newMetrics: Record<string, StudentFeeCycleMetrics> = {};
+                const activeStudentIdSet = new Set(formatted.map(s => s.id));
+                const studentPaymentsMap: Record<string, PaymentRecord[]> = {};
+                paymentsList.forEach(p => {
+                    if (!studentPaymentsMap[p.student_id]) studentPaymentsMap[p.student_id] = [];
+                    studentPaymentsMap[p.student_id].push(p);
+                });
 
-                if (formatted.length > 0) {
-                    const activeStudentIdSet = new Set(formatted.map(s => s.id));
-                    const studentPaymentsMap: Record<string, PaymentRecord[]> = {};
-                    paymentsList.forEach(p => {
-                        if (!studentPaymentsMap[p.student_id]) studentPaymentsMap[p.student_id] = [];
-                        studentPaymentsMap[p.student_id].push(p);
-                    });
+                const now = new Date();
 
-                    const now = new Date();
+                // Pre-group operational records by student_id for O(1) per-student lookup (eliminates O(N*A) scan)
+                const attendanceByStudent = new Map<string, any[]>();
+                (attRes.data || []).forEach((a: any) => {
+                    if (!activeStudentIdSet.has(a.student_id)) return;
+                    let list = attendanceByStudent.get(a.student_id);
+                    if (!list) {
+                        list = [];
+                        attendanceByStudent.set(a.student_id, list);
+                    }
+                    list.push(a);
+                });
 
-                    // Pre-group operational records by student_id for O(1) per-student lookup (eliminates O(N*A) scan)
-                    const attendanceByStudent = new Map<string, any[]>();
-                    (attRes.data || []).forEach((a: any) => {
-                        if (!activeStudentIdSet.has(a.student_id)) return;
-                        let list = attendanceByStudent.get(a.student_id);
-                        if (!list) {
-                            list = [];
-                            attendanceByStudent.set(a.student_id, list);
-                        }
-                        list.push(a);
-                    });
+                const overridesByStudent = new Map<string, any[]>();
+                (ovRes.data || []).forEach((o: any) => {
+                    if (!activeStudentIdSet.has(o.student_id)) return;
+                    let list = overridesByStudent.get(o.student_id);
+                    if (!list) {
+                        list = [];
+                        overridesByStudent.set(o.student_id, list);
+                    }
+                    list.push(o);
+                });
 
-                    const overridesByStudent = new Map<string, any[]>();
-                    (ovRes.data || []).forEach((o: any) => {
-                        if (!activeStudentIdSet.has(o.student_id)) return;
-                        let list = overridesByStudent.get(o.student_id);
-                        if (!list) {
-                            list = [];
-                            overridesByStudent.set(o.student_id, list);
-                        }
-                        list.push(o);
-                    });
+                const leavesByStudent = new Map<string, any[]>();
+                (lvsRes.data || []).forEach((l: any) => {
+                    if (!activeStudentIdSet.has(l.student_id)) return;
+                    let list = leavesByStudent.get(l.student_id);
+                    if (!list) {
+                        list = [];
+                        leavesByStudent.set(l.student_id, list);
+                    }
+                    list.push(l);
+                });
 
-                    const leavesByStudent = new Map<string, any[]>();
-                    (lvsRes.data || []).forEach((l: any) => {
-                        if (!activeStudentIdSet.has(l.student_id)) return;
-                        let list = leavesByStudent.get(l.student_id);
-                        if (!list) {
-                            list = [];
-                            leavesByStudent.set(l.student_id, list);
-                        }
-                        list.push(l);
-                    });
+                const allBatchSchedules = schedRes.data || [];
+                const allHolidays = holidaysRes.data || [];
 
-                    const allBatchSchedules = schedRes.data || [];
-                    const allHolidays = holidaysRes.data || [];
+                // Cache operational data so opening a student's Fee Cycle Ledger Modal is instant
+                operationalCacheRef.current = {
+                    attendanceByStudent,
+                    overridesByStudent,
+                    leavesByStudent,
+                    batchSchedules: allBatchSchedules,
+                    classroomHolidays: allHolidays
+                };
 
-                    // Cache operational data so opening a student's Fee Cycle Ledger Modal is instant
-                    operationalCacheRef.current = {
-                        attendanceByStudent,
-                        overridesByStudent,
-                        leavesByStudent,
+                formatted.forEach(s => {
+                    const sClassrooms = (s.classroom_students_raw || []).map((cs: any) => ({
+                        id: cs.classroom_id || cs.classrooms?.id,
+                        name: cs.classrooms?.name,
+                        type: cs.classrooms?.type,
+                        joined_at: cs.joined_at
+                    }));
+                    newMetrics[s.id] = calculateStudentFeeCycleMetrics({
+                        student: s,
+                        classrooms: sClassrooms,
                         batchSchedules: allBatchSchedules,
-                        classroomHolidays: allHolidays
-                    };
-
-                    formatted.forEach(s => {
-                        const sClassrooms = (s.classroom_students_raw || []).map((cs: any) => ({
-                            id: cs.classroom_id || cs.classrooms?.id,
-                            name: cs.classrooms?.name,
-                            type: cs.classrooms?.type,
-                            joined_at: cs.joined_at
-                        }));
-                        newMetrics[s.id] = calculateStudentFeeCycleMetrics({
-                            student: s,
-                            classrooms: sClassrooms,
-                            batchSchedules: allBatchSchedules,
-                            attendance: attendanceByStudent.get(s.id) || [],
-                            overrides: overridesByStudent.get(s.id) || [],
-                            leaveRequests: leavesByStudent.get(s.id) || [],
-                            classroomHolidays: allHolidays,
-                            payments: studentPaymentsMap[s.id] || [],
-                            today: now
-                        });
+                        attendance: attendanceByStudent.get(s.id) || [],
+                        overrides: overridesByStudent.get(s.id) || [],
+                        leaveRequests: leavesByStudent.get(s.id) || [],
+                        classroomHolidays: allHolidays,
+                        payments: studentPaymentsMap[s.id] || [],
+                        today: now
                     });
-                    setStudentMetricsMap(newMetrics);
-                }
+                });
+                setStudentMetricsMap(newMetrics);
 
-                // Persist SWR cache for 0ms mount on subsequent visits
+                // Persist in-memory & localStorage SWR cache for 0ms mount on subsequent visits
+                const cachePayload: FeesDashboardCache = {
+                    cacheVersion: 2,
+                    teacherProfile: teacherProfileRef.current,
+                    students: formatted,
+                    payments: paymentsList,
+                    studentMetricsMap: newMetrics
+                };
+                feesMemoryCache = cachePayload;
                 try {
                     if (typeof window !== 'undefined') {
-                        localStorage.setItem('kfa_fees_dashboard_cache_v2', JSON.stringify({
-                            cacheVersion: 2,
-                            teacherProfile: teacherProfileRef.current,
-                            students: formatted,
-                            payments: paymentsList,
-                            studentMetricsMap: newMetrics
-                        }));
+                        localStorage.setItem('kfa_fees_dashboard_cache_v2', JSON.stringify(cachePayload));
                     }
                 } catch {
                     // Ignore storage quota errors
                 }
-            }
-
-            if (paymentsRes.data) {
-                setPayments(paymentsRes.data as any);
             }
 
         } catch (err) {
@@ -666,6 +712,7 @@ export default function FeesManagementDashboard() {
             inFlightFetchRef.current = false;
             setLoading(false);
             setIsRefreshing(false);
+            setIsSyncingMetrics(false);
             if (pendingRefetchRef.current) {
                 pendingRefetchRef.current = false;
                 fetchDataRef.current?.();
@@ -685,6 +732,7 @@ export default function FeesManagementDashboard() {
     }, [teacherProfileId, fetchData]);
 
     const handleLogout = async () => {
+        feesMemoryCache = null;
         try {
             if (typeof window !== 'undefined') {
                 localStorage.removeItem('kfa_fees_dashboard_cache_v1');
@@ -796,10 +844,47 @@ export default function FeesManagementDashboard() {
 
     const hasActiveFilters = searchQuery !== '' || basisFilter !== 'all' || statusFilter !== 'all' || dateFilter !== 'all' || classesLeftFilter !== 'all' || amountFilter !== 'all' || collectionFilter !== 'all' || periodPaymentFilter !== 'all' || selectedMonthValue !== 'current_month';
 
+    const activeDropdownFiltersCount = useMemo(() => {
+        let count = 0;
+        if (periodPaymentFilter !== 'all') count++;
+        if (basisFilter !== 'all') count++;
+        if (classesLeftFilter !== 'all') count++;
+        if (collectionFilter !== 'all') count++;
+        if (amountFilter !== 'all') count++;
+        if (dateFilter !== 'all') count++;
+        return count;
+    }, [periodPaymentFilter, basisFilter, classesLeftFilter, collectionFilter, amountFilter, dateFilter]);
+
+    // Memoize next collection timestamps separately so search/filter keystrokes don't re-run getStudentFeeStatus
+    const nextCollectionMap = useMemo(() => {
+        const map = new Map<string, number>();
+        students.forEach(s => {
+            const studentPayments = paymentsMap[s.id] || [];
+            let ts = 9999999999999;
+            if (s.fees_amount > 0) {
+                if (s.fees_basis === 'monthly' && s.fees_collection_date) {
+                    const feeStatus = getStudentFeeStatus(
+                        s.fees_basis,
+                        Number(s.fees_collection_date),
+                        studentPayments
+                    );
+                    if (feeStatus && feeStatus.dueDate) {
+                        ts = feeStatus.dueDate.getTime();
+                    }
+                } else if (s.join_date) {
+                    const joinD = new Date(s.join_date);
+                    joinD.setDate(joinD.getDate() + 30);
+                    ts = joinD.getTime();
+                }
+            }
+            map.set(s.id, ts);
+        });
+        return map;
+    }, [students, paymentsMap]);
+
     // Filtering & Sorting logic with Memoized Statuses & Period Payment Filters
     const { periodPaymentsMap, filteredStudents } = useMemo(() => {
         const statusMap = new Map<string, string>();
-        const nextCollectionMap = new Map<string, number>();
         const periodPaymentsMap = new Map<string, PaymentRecord[]>();
 
         const { startDateStr, endDateStr } = periodDateRange;
@@ -821,25 +906,6 @@ export default function FeesManagementDashboard() {
             });
 
             periodPaymentsMap.set(s.id, inPeriod);
-
-            let ts = 9999999999999;
-            if (s.fees_amount > 0) {
-                if (s.fees_basis === 'monthly' && s.fees_collection_date) {
-                    const feeStatus = getStudentFeeStatus(
-                        s.fees_basis,
-                        Number(s.fees_collection_date),
-                        studentPayments
-                    );
-                    if (feeStatus && feeStatus.dueDate) {
-                        ts = feeStatus.dueDate.getTime();
-                    }
-                } else if (s.join_date) {
-                    const joinD = new Date(s.join_date);
-                    joinD.setDate(joinD.getDate() + 30);
-                    ts = joinD.getTime();
-                }
-            }
-            nextCollectionMap.set(s.id, ts);
         });
 
         let result = [...students];
@@ -962,7 +1028,7 @@ export default function FeesManagementDashboard() {
         });
 
         return { periodPaymentsMap, filteredStudents: sorted };
-    }, [students, searchQuery, statusFilter, basisFilter, dateFilter, classesLeftFilter, amountFilter, collectionFilter, sortField, sortOrder, getStudentStatus, paymentsMap, periodDateRange, selectedMonthValue, periodPaymentFilter]);
+    }, [students, searchQuery, statusFilter, basisFilter, dateFilter, classesLeftFilter, amountFilter, collectionFilter, sortField, sortOrder, getStudentStatus, paymentsMap, nextCollectionMap, periodDateRange, selectedMonthValue, periodPaymentFilter, studentMetricsMap]);
 
     // Pagination
     const totalPages = Math.max(1, Math.ceil(filteredStudents.length / ITEMS_PER_PAGE));
@@ -1487,7 +1553,7 @@ export default function FeesManagementDashboard() {
 
     return (
         <div className="bg-[#f8f8f6] dark:bg-[#221d10] text-slate-900 dark:text-slate-100 font-sans min-h-screen">
-            <div className="flex h-screen overflow-hidden">
+            <div className="flex h-[100dvh] overflow-hidden">
                 <TeacherSidebar teacherProfile={teacherProfile} handleLogout={handleLogout} />
 
                 <main className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
@@ -1499,19 +1565,27 @@ export default function FeesManagementDashboard() {
                     />
 
                     <div className="flex-1 overflow-y-auto p-3 sm:p-6 md:p-8">
-                        <div className="max-w-[1680px] mx-auto w-full space-y-6 sm:space-y-8">
+                        <div className="max-w-[1680px] mx-auto w-full space-y-4 sm:space-y-6 md:space-y-8">
                             
                             {/* Header Section */}
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                <div>
-                                    <h1 className="admin-page-title">Fees Dashboard</h1>
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                                <div className="min-w-0">
+                                    <div className="flex items-center gap-2.5 flex-wrap">
+                                        <h1 className="admin-page-title">Fees Dashboard</h1>
+                                        {(isRefreshing || isSyncingMetrics) && !loading && (
+                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60">
+                                                <RefreshCw className="size-3 animate-spin" />
+                                                <span>{isSyncingMetrics ? 'Syncing cycles...' : 'Updating...'}</span>
+                                            </span>
+                                        )}
+                                    </div>
                                     <p className="admin-page-subtitle">Track joining dates, collection cycles, payments history, and prepaid class balances.</p>
                                 </div>
-                                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                                <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
                                     <button
                                         type="button"
                                         onClick={() => setShowColumnManager(true)}
-                                        className="flex items-center gap-2 px-3.5 py-2.5 bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold rounded-xl text-xs shadow-xs transition-all cursor-pointer border border-slate-200 dark:border-slate-700 shrink-0"
+                                        className="hidden lg:flex items-center gap-2 px-3.5 py-2.5 bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold rounded-xl text-xs shadow-xs transition-all cursor-pointer border border-slate-200 dark:border-slate-700 shrink-0"
                                         title="Add, remove, rename, or reorder table & CSV columns"
                                     >
                                         <Columns3 className="size-4 text-[#b45309] dark:text-[#ecb613]" />
@@ -1617,20 +1691,20 @@ export default function FeesManagementDashboard() {
                             </div>
 
                             {/* Fee Period / Month Selector Bar */}
-                            <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                <div className="flex items-center gap-3">
-                                    <div className="size-10 rounded-xl bg-amber-100 dark:bg-amber-950/40 text-[#b45309] dark:text-[#ecb613] flex items-center justify-center shrink-0">
-                                        <Calendar className="size-5" />
+                            <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className="size-9 sm:size-10 rounded-xl bg-amber-100 dark:bg-amber-950/40 text-[#b45309] dark:text-[#ecb613] flex items-center justify-center shrink-0">
+                                        <Calendar className="size-4 sm:size-5" />
                                     </div>
-                                    <div>
+                                    <div className="min-w-0">
                                         <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Active Fee Period</p>
-                                        <h3 className="text-sm font-black text-slate-900 dark:text-white capitalize">{periodDisplayTitle}</h3>
+                                        <h3 className="text-sm font-black text-slate-900 dark:text-white capitalize truncate">{periodDisplayTitle}</h3>
                                     </div>
                                 </div>
 
-                                <div className="flex flex-wrap items-center gap-2.5">
-                                    <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5">
-                                        <label htmlFor="fees-active-period-select" className="text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0 cursor-pointer">Select Period:</label>
+                                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
+                                    <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 sm:py-1.5 w-full sm:w-auto">
+                                        <label htmlFor="fees-active-period-select" className="text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0 cursor-pointer">Period:</label>
                                         <select
                                             id="fees-active-period-select"
                                             aria-label="Select Active Fee Period"
@@ -1644,7 +1718,7 @@ export default function FeesManagementDashboard() {
                                                     setPeriodPaymentFilter('received_only');
                                                 }
                                             }}
-                                            className="bg-transparent border-none text-xs font-bold text-slate-800 dark:text-slate-200 outline-none cursor-pointer pr-6"
+                                            className="bg-transparent border-none text-xs font-bold text-slate-800 dark:text-slate-200 outline-none cursor-pointer pr-6 flex-1 min-w-0"
                                         >
                                             <option value="current_month">Current Month ({new Date().toLocaleDateString('en-US', { month: 'short' })})</option>
                                             {monthOptions
@@ -1662,19 +1736,21 @@ export default function FeesManagementDashboard() {
                                     </div>
 
                                     {selectedMonthValue === 'custom_range' && (
-                                        <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1 text-xs animate-in fade-in duration-200">
+                                        <div className="grid grid-cols-2 sm:flex items-center gap-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs animate-in fade-in duration-200 w-full sm:w-auto">
                                             <input
                                                 type="date"
+                                                aria-label="Custom start date"
                                                 value={customStartDate}
                                                 onChange={e => setCustomStartDate(e.target.value)}
-                                                className="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-200 outline-none"
+                                                className="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-200 outline-none w-full min-w-0"
                                             />
-                                            <span className="text-slate-400 font-bold">to</span>
+                                            <span className="hidden sm:inline text-slate-400 font-bold">to</span>
                                             <input
                                                 type="date"
+                                                aria-label="Custom end date"
                                                 value={customEndDate}
                                                 onChange={e => setCustomEndDate(e.target.value)}
-                                                className="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-200 outline-none"
+                                                className="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-200 outline-none w-full min-w-0"
                                             />
                                         </div>
                                     )}
@@ -1682,68 +1758,86 @@ export default function FeesManagementDashboard() {
                             </div>
 
                             {/* Stats Cards */}
-                            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-5">
-                                <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-5">
-                                    <div className="size-12 rounded-xl bg-kfa-gold-100 dark:bg-kfa-gold-800/30 flex items-center justify-center text-kfa-gold dark:text-kfa-gold-dark">
-                                        <DollarSign className="size-6" />
-                                    </div>
-                                    <div>
-                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wide truncate max-w-[170px]" title={`Collected in ${periodDisplayTitle}`}>
-                                            Collected ({periodDisplayTitle})
-                                        </p>
-                                        <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">₹{statsSummary.totalCollected.toLocaleString('en-IN')}</p>
-                                        <p className="text-[10px] font-semibold text-slate-400 mt-1">
-                                            {statsSummary.filteredPaymentsCount} payment{statsSummary.filteredPaymentsCount !== 1 ? 's' : ''} in period
-                                        </p>
-                                    </div>
+                            {loading && students.length === 0 ? (
+                                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-5">
+                                    {Array.from({ length: 4 }).map((_, idx) => (
+                                        <div
+                                            key={idx}
+                                            className="bg-white dark:bg-slate-900 p-3.5 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4"
+                                        >
+                                            <div className="size-9 sm:size-12 rounded-xl bg-slate-200/70 dark:bg-slate-800 animate-pulse shrink-0" />
+                                            <div className="space-y-2 min-w-0 w-full">
+                                                <div className="h-3 w-20 rounded bg-slate-200/70 dark:bg-slate-800 animate-pulse" />
+                                                <div className="h-6 w-24 rounded bg-slate-200 dark:bg-slate-700 animate-pulse" />
+                                                <div className="h-2.5 w-28 max-w-full rounded bg-slate-100 dark:bg-slate-800/70 animate-pulse" />
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
+                            ) : (
+                                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-5">
+                                    <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4 min-w-0">
+                                        <div className="size-9 sm:size-12 rounded-xl bg-kfa-gold-100 dark:bg-kfa-gold-800/30 flex items-center justify-center text-kfa-gold dark:text-kfa-gold-dark shrink-0">
+                                            <DollarSign className="size-5 sm:size-6" />
+                                        </div>
+                                        <div className="min-w-0 w-full">
+                                            <p className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wide truncate" title={`Collected in ${periodDisplayTitle}`}>
+                                                Collected ({periodDisplayTitle})
+                                            </p>
+                                            <p className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5 sm:mt-1 truncate">₹{statsSummary.totalCollected.toLocaleString('en-IN')}</p>
+                                            <p className="text-[10px] font-semibold text-slate-400 mt-0.5 sm:mt-1 truncate">
+                                                {statsSummary.filteredPaymentsCount} payment{statsSummary.filteredPaymentsCount !== 1 ? 's' : ''} in period
+                                            </p>
+                                        </div>
+                                    </div>
 
-                                <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-5">
-                                    <div className="size-12 rounded-xl bg-rose-100 dark:bg-rose-950/30 flex items-center justify-center text-rose-600 dark:text-rose-400">
-                                        <AlertTriangle className="size-6" />
+                                    <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4 min-w-0">
+                                        <div className="size-9 sm:size-12 rounded-xl bg-rose-100 dark:bg-rose-950/30 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
+                                            <AlertTriangle className="size-5 sm:size-6" />
+                                        </div>
+                                        <div className="min-w-0 w-full">
+                                            <p className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wide truncate">Overdue Students</p>
+                                            <p className="text-lg sm:text-2xl font-black text-rose-600 dark:text-rose-400 mt-0.5 sm:mt-1 leading-none">{statsSummary.overdueCount}</p>
+                                            <p className="text-[10px] font-semibold text-slate-400 mt-1 truncate">Payment past due date</p>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wide">Overdue Students</p>
-                                        <p className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1 leading-none">{statsSummary.overdueCount}</p>
-                                        <p className="text-[10px] font-semibold text-slate-400 mt-1">Payment past due date</p>
-                                    </div>
-                                </div>
 
-                                <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-5">
-                                    <div className="size-12 rounded-xl bg-amber-100 dark:bg-amber-950/30 flex items-center justify-center text-amber-600 dark:text-amber-400">
-                                        <AlertTriangle className="size-6" />
+                                    <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4 min-w-0">
+                                        <div className="size-9 sm:size-12 rounded-xl bg-amber-100 dark:bg-amber-950/30 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+                                            <AlertTriangle className="size-5 sm:size-6" />
+                                        </div>
+                                        <div className="min-w-0 w-full">
+                                            <p className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wide truncate">Fee Due</p>
+                                            <p className="text-lg sm:text-2xl font-black text-amber-600 dark:text-amber-400 mt-0.5 sm:mt-1 leading-none">{statsSummary.dueClassesCount}</p>
+                                            <p className="text-[10px] font-semibold text-slate-400 mt-1 truncate">Class package completed</p>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wide">Fee Due</p>
-                                        <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1 leading-none">{statsSummary.dueClassesCount}</p>
-                                        <p className="text-[10px] font-semibold text-slate-400 mt-1">Class package completed</p>
-                                    </div>
-                                </div>
 
-                                <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center gap-5">
-                                    <div className="size-12 rounded-xl bg-kfa-teal-100 dark:bg-kfa-teal-800/30 flex items-center justify-center text-kfa-teal dark:text-kfa-teal-dark">
-                                        <ShieldCheck className="size-6" />
-                                    </div>
-                                    <div>
-                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wide">Good Standing</p>
-                                        <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 leading-none">{statsSummary.goodCount} / {statsSummary.totalStudents}</p>
-                                        <p className="text-[10px] font-semibold text-slate-400 mt-1">Active & Paid</p>
+                                    <div className="bg-white dark:bg-slate-900 p-3.5 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4 min-w-0">
+                                        <div className="size-9 sm:size-12 rounded-xl bg-kfa-teal-100 dark:bg-kfa-teal-800/30 flex items-center justify-center text-kfa-teal dark:text-kfa-teal-dark shrink-0">
+                                            <ShieldCheck className="size-5 sm:size-6" />
+                                        </div>
+                                        <div className="min-w-0 w-full">
+                                            <p className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wide truncate">Good Standing</p>
+                                            <p className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5 sm:mt-1 leading-none">{statsSummary.goodCount} / {statsSummary.totalStudents}</p>
+                                            <p className="text-[10px] font-semibold text-slate-400 mt-1 truncate">Active & Paid</p>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
+                            )}
 
                              {/* Main Filter & Table Board */}
                             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
                                 
-                                {/* Tabs Panel */}
-                                <div className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-900/20 px-6 flex flex-wrap gap-1">
+                                {/* Tabs Panel (Horizontally scrollable single row on mobile) */}
+                                <div className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-900/20 px-3 sm:px-6 flex flex-nowrap overflow-x-auto scrollbar-none gap-1">
                                     {tabs.map(tab => {
                                         const isActive = statusFilter === tab.id;
                                         return (
                                             <button
                                                 key={tab.id}
                                                 onClick={() => setStatusFilter(tab.id)}
-                                                className={`px-4 py-4 text-xs font-bold transition-all relative border-b-2 -mb-px flex items-center gap-2 ${
+                                                className={`px-3 sm:px-4 py-3 sm:py-4 text-xs font-bold transition-all relative border-b-2 -mb-px flex items-center gap-1.5 sm:gap-2 shrink-0 whitespace-nowrap cursor-pointer ${
                                                     isActive
                                                         ? 'border-[#ecb613] text-[#b45309] dark:text-[#ecb613]'
                                                         : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
@@ -1755,7 +1849,7 @@ export default function FeesManagementDashboard() {
                                                         ? 'bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-400'
                                                         : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                                                 }`}>
-                                                    {tab.count}
+                                                    {loading && students.length === 0 ? '—' : tab.count}
                                                 </span>
                                             </button>
                                         );
@@ -1763,29 +1857,83 @@ export default function FeesManagementDashboard() {
                                 </div>
 
                                 {/* Filters & Sorting Panel */}
-                                <div className="p-4 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex flex-col gap-4 bg-slate-50/50 dark:bg-slate-900/40">
-                                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                <div className="p-3.5 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex flex-col gap-3 sm:gap-4 bg-slate-50/50 dark:bg-slate-900/40">
+                                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
                                         {/* Search */}
-                                        <div className="relative flex-1 max-w-md">
+                                        <div className="relative flex-1 md:max-w-md">
                                             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-lg">search</span>
                                             <input
                                                 value={searchQuery}
                                                 onChange={e => setSearchQuery(e.target.value)}
-                                                className="w-full pl-10 pr-4 py-2 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-[#ecb613]/20 focus:border-[#ecb613] outline-none transition-all"
+                                                className="w-full pl-10 pr-4 py-2.5 sm:py-2 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-[#ecb613]/20 focus:border-[#ecb613] outline-none transition-all"
                                                 placeholder="Search by student name or batch..."
                                                 type="text"
                                             />
                                         </div>
+
+                                        {/* Mobile Filter Toggle + Sort Controls */}
+                                        <div className="flex md:hidden items-center gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowMobileFilters(prev => !prev)}
+                                                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors shrink-0 ${
+                                                    showMobileFilters || activeDropdownFiltersCount > 0
+                                                        ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-[#b45309] dark:text-[#ecb613]'
+                                                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                                                }`}
+                                            >
+                                                <SlidersHorizontal className="size-3.5" />
+                                                <span>Filters</span>
+                                                {activeDropdownFiltersCount > 0 && (
+                                                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-[#ecb613] text-slate-950">
+                                                        {activeDropdownFiltersCount}
+                                                    </span>
+                                                )}
+                                            </button>
+
+                                            <div className="flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 flex-1 min-w-0">
+                                                <ArrowUpDown className="size-3.5 text-slate-400 shrink-0" />
+                                                <select
+                                                    aria-label="Sort students"
+                                                    value={`${sortField}:${sortOrder}`}
+                                                    onChange={e => {
+                                                        const [field, order] = e.target.value.split(':') as [SortField, SortOrder];
+                                                        setSortField(field);
+                                                        setSortOrder(order);
+                                                    }}
+                                                    className="bg-transparent border-none text-xs font-bold text-slate-700 dark:text-slate-200 outline-none w-full min-w-0"
+                                                >
+                                                    <option value="status:asc">Sort: Urgency</option>
+                                                    <option value="name:asc">Name (A-Z)</option>
+                                                    <option value="name:desc">Name (Z-A)</option>
+                                                    <option value="fees_classes_paid:asc">Classes Left (Low → High)</option>
+                                                    <option value="fees_classes_paid:desc">Classes Left (High → Low)</option>
+                                                    <option value="fees_amount:desc">Fee Amount (High → Low)</option>
+                                                    <option value="latest_payment:desc">Latest Payment</option>
+                                                </select>
+                                            </div>
+
+                                            {hasActiveFilters && (
+                                                <button
+                                                    type="button"
+                                                    onClick={handleResetFilters}
+                                                    aria-label="Reset Filters"
+                                                    className="p-2 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 rounded-xl border border-rose-200 dark:border-rose-800 shrink-0"
+                                                >
+                                                    <span className="material-symbols-outlined text-base block">restart_alt</span>
+                                                </button>
+                                            )}
+                                        </div>
                                         
-                                        {/* Sort indicator, Customize Columns & Reset button */}
-                                        <div className="flex items-center gap-2.5 flex-wrap">
-                                            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 hidden sm:block">
+                                        {/* Desktop Sort indicator, Customize Columns & Reset button */}
+                                        <div className="hidden md:flex items-center gap-2.5 flex-wrap">
+                                            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                                                 Sorting by: <span className="font-bold text-slate-800 dark:text-slate-200 capitalize">{sortField.replace('_', ' ')} ({sortOrder.toUpperCase()})</span>
                                             </div>
                                             <button
                                                 type="button"
                                                 onClick={() => setShowColumnManager(true)}
-                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-amber-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold transition-all border border-slate-200 dark:border-slate-700 shrink-0 cursor-pointer"
+                                                className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-amber-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold transition-all border border-slate-200 dark:border-slate-700 shrink-0 cursor-pointer"
                                                 title="Customize visible columns & order"
                                             >
                                                 <Columns3 className="size-3.5 text-[#b45309] dark:text-[#ecb613]" />
@@ -1794,7 +1942,7 @@ export default function FeesManagementDashboard() {
                                             {hasActiveFilters && (
                                                 <button
                                                     onClick={handleResetFilters}
-                                                    className="flex items-center gap-1 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 rounded-lg text-xs font-bold transition-all border border-rose-200 dark:border-rose-800 shrink-0"
+                                                    className="flex items-center gap-1 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 rounded-lg text-xs font-bold transition-all border border-rose-200 dark:border-rose-800 shrink-0 cursor-pointer"
                                                 >
                                                     <span className="material-symbols-outlined text-base">restart_alt</span>
                                                     Reset Filters
@@ -1803,8 +1951,8 @@ export default function FeesManagementDashboard() {
                                         </div>
                                     </div>
 
-                                    {/* Multi-Column Filter Dropdowns */}
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-800/60">
+                                    {/* Multi-Column Filter Dropdowns (Collapsible on mobile, always visible on md+) */}
+                                    <div className={`${showMobileFilters ? 'grid' : 'hidden md:grid'} grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-800/60`}>
                                         {/* Filter: Period Received Payments */}
                                         <div className="flex items-center gap-1.5 bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs">
                                             <label htmlFor="fees-filter-period" className="text-[10px] font-bold text-slate-400 uppercase shrink-0 cursor-pointer">Period:</label>
@@ -1911,52 +2059,86 @@ export default function FeesManagementDashboard() {
 
                                 {/* Mobile Cards View */}
                                 <div className="block lg:hidden divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-200 dark:border-slate-800">
-                                    {paginatedStudents.length > 0 ? (
+                                    {loading && students.length === 0 ? (
+                                        <div className="p-3.5 space-y-3">
+                                            {Array.from({ length: 5 }).map((_, idx) => (
+                                                <div key={idx} className="p-3.5 rounded-xl border border-slate-200/70 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-3 animate-pulse">
+                                                    <div className="flex items-center justify-between gap-3">
+                                                        <div className="flex items-center gap-3">
+                                                            <div className="size-10 rounded-full bg-slate-200 dark:bg-slate-700" />
+                                                            <div className="space-y-1.5">
+                                                                <div className="h-3.5 w-28 rounded bg-slate-200 dark:bg-slate-700" />
+                                                                <div className="h-2.5 w-20 rounded bg-slate-200/70 dark:bg-slate-800" />
+                                                            </div>
+                                                        </div>
+                                                        <div className="h-4 w-14 rounded bg-slate-200 dark:bg-slate-700" />
+                                                    </div>
+                                                    <div className="grid grid-cols-2 gap-2">
+                                                        <div className="h-12 rounded-lg bg-slate-200/50 dark:bg-slate-800/70" />
+                                                        <div className="h-12 rounded-lg bg-slate-200/50 dark:bg-slate-800/70" />
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : paginatedStudents.length > 0 ? (
                                         paginatedStudents.map(student => {
                                             const status = getStudentStatus(student);
                                             const rowUrgencyClass = status === 'overdue' 
-                                                ? 'border-l-4 border-l-rose-500 bg-rose-50/10 dark:bg-rose-950/10'
+                                                ? 'border-l-4 border-l-rose-500 bg-rose-50/15 dark:bg-rose-950/15'
                                                 : status === 'due_classes'
-                                                ? 'border-l-4 border-l-amber-500 bg-amber-50/10 dark:bg-amber-950/10'
+                                                ? 'border-l-4 border-l-amber-500 bg-amber-50/15 dark:bg-amber-950/15'
                                                 : status === 'pending_verification'
-                                                ? 'border-l-4 border-l-blue-500 bg-blue-50/10 dark:bg-blue-950/10'
+                                                ? 'border-l-4 border-l-blue-500 bg-blue-50/15 dark:bg-blue-950/15'
                                                 : status === 'setup_required'
-                                                ? 'border-l-4 border-l-slate-300 dark:border-l-slate-600 bg-slate-50 dark:bg-slate-800/30'
+                                                ? 'border-l-4 border-l-slate-300 dark:border-l-slate-600 bg-slate-50/70 dark:bg-slate-800/30'
                                                 : 'border-l-4 border-l-transparent hover:bg-slate-50/50 dark:hover:bg-slate-800/10';
                                             return (
-                                                <div key={student.id} className={`p-4 space-y-3 ${rowUrgencyClass}`}>
-                                                    <div className="flex items-center justify-between">
-                                                        <div className="flex items-center gap-3">
-                                                            <div className="size-10 rounded-full bg-[#ecb613]/10 text-[#ecb613] font-bold flex items-center justify-center overflow-hidden border-2 border-white dark:border-slate-800 shadow-sm">
+                                                <div key={student.id} className={`p-3.5 sm:p-4 space-y-3 ${rowUrgencyClass}`}>
+                                                    <div className="flex items-center justify-between gap-3">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setProfilePopupStudent(student)}
+                                                            className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
+                                                        >
+                                                            <div className="size-10 rounded-full bg-[#ecb613]/15 text-[#b45309] dark:text-[#ecb613] font-bold flex items-center justify-center overflow-hidden border-2 border-white dark:border-slate-800 shadow-xs shrink-0">
                                                                 {student.profile_pic_url ? (
                                                                     <img src={student.profile_pic_url} alt="" className="w-full h-full object-cover" />
                                                                 ) : (
                                                                     <span>{student.name.charAt(0)}</span>
                                                                 )}
                                                             </div>
-                                                            <div>
-                                                                <p className="text-sm font-bold text-slate-900 dark:text-white leading-none">{student.name}</p>
-                                                                <p className="text-[10px] font-medium text-slate-400 mt-1">{student.batch_name === 'Unassigned' ? 'No Batch' : student.batch_name}</p>
+                                                            <div className="min-w-0 flex-1">
+                                                                <p className="text-sm font-bold text-slate-900 dark:text-white leading-tight truncate group-hover:text-[#b45309] dark:group-hover:text-[#ecb613] transition-colors">{student.name}</p>
+                                                                <p className="text-[11px] font-medium text-slate-400 mt-0.5 truncate">{student.batch_name === 'Unassigned' ? 'No Batch' : student.batch_name}</p>
                                                             </div>
+                                                        </button>
+                                                        <div className="text-right shrink-0">
+                                                            <span className="text-sm font-black text-slate-900 dark:text-slate-100">
+                                                                ₹{student.fees_amount.toLocaleString('en-IN')}
+                                                            </span>
+                                                            <span className="block text-[10px] font-semibold text-slate-400">
+                                                                {student.fees_basis === 'monthly' ? '/ month' : '/ class'}
+                                                            </span>
                                                         </div>
-                                                        <span className="text-sm font-black text-slate-800 dark:text-slate-200">
-                                                            ₹{student.fees_amount.toLocaleString('en-IN')}
-                                                        </span>
                                                     </div>
                                                     <div className="grid grid-cols-2 gap-2 text-xs">
-                                                        <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-lg">
-                                                            <span className="block text-[10px] font-bold text-slate-400 uppercase">Plan</span>
-                                                            <span className="font-semibold text-slate-700 dark:text-slate-300">{student.fees_basis === 'monthly' ? 'Monthly' : 'Class Basis'}</span>
+                                                        <div className="p-2.5 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-100 dark:border-slate-800/80">
+                                                            <span className="block text-[10px] font-bold text-slate-400 uppercase">Plan & Day</span>
+                                                            <span className="font-semibold text-slate-700 dark:text-slate-300 mt-0.5 block">
+                                                                {student.fees_basis === 'monthly'
+                                                                    ? `Monthly • ${formatDayOfMonth(student.fees_collection_date)}`
+                                                                    : 'Class Basis'}
+                                                            </span>
                                                         </div>
-                                                        <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-lg">
-                                                            <div className="flex items-center justify-between">
+                                                        <div className="p-2.5 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-100 dark:border-slate-800/80">
+                                                            <div className="flex items-center justify-between gap-1">
                                                                 <span className="block text-[10px] font-bold text-slate-400 uppercase">Classes Left</span>
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => openLedgerModal(student)}
-                                                                    className="text-[9px] font-bold text-[#b45309] dark:text-[#ecb613] hover:underline cursor-pointer"
+                                                                    className="text-[10px] font-bold text-[#b45309] dark:text-[#ecb613] hover:underline cursor-pointer shrink-0"
                                                                 >
-                                                                    View cycle
+                                                                    Cycle →
                                                                 </button>
                                                             </div>
                                                             {(() => {
@@ -1964,15 +2146,15 @@ export default function FeesManagementDashboard() {
                                                                 const hasDisc = metrics && metrics.basis === 'monthly' && metrics.creditsRemaining > 0 && metrics.classesAvailable === 0 && metrics.unresolvedSessions > 0;
                                                                 const displayCount = hasDisc ? metrics.creditsRemaining : (metrics !== undefined ? metrics.classesAvailable : student.fees_classes_paid);
                                                                 return (
-                                                                    <div>
-                                                                        <span className={`font-black ${
+                                                                    <div className="mt-0.5">
+                                                                        <span className={`font-black text-sm ${
                                                                             hasDisc
                                                                                 ? 'text-amber-600 dark:text-amber-400'
                                                                                 : displayCount <= 0
                                                                                 ? 'text-rose-600 dark:text-rose-400'
                                                                                 : displayCount === 1
                                                                                     ? 'text-amber-500'
-                                                                                    : 'text-slate-700 dark:text-slate-300'
+                                                                                    : 'text-slate-800 dark:text-slate-200'
                                                                         }`}>{displayCount}</span>
                                                                         <span className="text-[10px] font-medium text-slate-400 ml-1">
                                                                             {hasDisc
@@ -2003,7 +2185,7 @@ export default function FeesManagementDashboard() {
                                                             if (latestP) {
                                                                 const isPending = latestP.status === 'pending_approval';
                                                                 return (
-                                                                    <div className={`p-2 rounded-lg border col-span-2 ${
+                                                                    <div className={`p-2.5 rounded-xl border col-span-2 ${
                                                                         isPending
                                                                             ? 'bg-amber-50/80 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/40'
                                                                             : 'bg-emerald-50/80 dark:bg-emerald-950/20 border-emerald-100 dark:border-emerald-900/30'
@@ -2015,7 +2197,7 @@ export default function FeesManagementDashboard() {
                                                                         }`}>
                                                                             {isPending ? `Reported (Pending Review) in ${periodDisplayTitle}` : `Received in ${periodDisplayTitle}`}
                                                                         </span>
-                                                                        <span className="font-bold text-slate-800 dark:text-slate-200">
+                                                                        <span className="font-bold text-slate-800 dark:text-slate-200 text-xs mt-0.5 block">
                                                                             {new Date(latestP.payment_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} — ₹{Number(latestP.amount).toLocaleString('en-IN')} ({latestP.payment_method})
                                                                         </span>
                                                                     </div>
@@ -2024,33 +2206,49 @@ export default function FeesManagementDashboard() {
                                                             return null;
                                                         })()}
                                                     </div>
-                                                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-                                                        <div className="flex items-center gap-2">
+                                                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                                                             {status === 'good' && (
-                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">Active</span>
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-900/40">Active</span>
                                                             )}
                                                             {status === 'pending_verification' && (
-                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">Needs Review</span>
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 border border-blue-200/70 dark:border-blue-900/40">Needs Review</span>
                                                             )}
                                                             {status === 'overdue' && (
-                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700">Overdue</span>
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border border-rose-200/70 dark:border-rose-900/40">Overdue</span>
                                                             )}
                                                             {status === 'due_classes' && (
-                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700">Fee Due</span>
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200/70 dark:border-amber-900/40">Fee Due</span>
+                                                            )}
+                                                            {status === 'setup_required' && (
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">Setup Required</span>
                                                             )}
                                                         </div>
-                                                        <div className="flex items-center gap-2">
-                                                            <button onClick={() => openHistoryModal(student)} className="min-h-[38px] min-w-[38px] flex items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500">
+                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                            {status !== 'good' && status !== 'setup_required' && status !== 'pending_verification' && (
+                                                                <button
+                                                                    onClick={() => handleSendReminder(student, status === 'due_classes' ? 'classes_completed' : 'due_date')}
+                                                                    aria-label={`Send reminder to ${student.name}`}
+                                                                    className="min-h-[38px] min-w-[38px] flex items-center justify-center p-2 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/50 text-rose-600 dark:text-rose-400"
+                                                                >
+                                                                    <Send className="size-4" />
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                onClick={() => openHistoryModal(student)}
+                                                                aria-label={`View payment history for ${student.name}`}
+                                                                className="min-h-[38px] min-w-[38px] flex items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-300 bg-white dark:bg-slate-900"
+                                                            >
                                                                 <History className="size-4" />
                                                             </button>
                                                             {status === 'pending_verification' ? (
-                                                                <button onClick={() => openPaymentModal(student)} className="min-h-[38px] px-3.5 py-2 text-xs font-bold bg-blue-600 text-white rounded-xl shadow-sm flex items-center gap-1">
+                                                                <button onClick={() => openPaymentModal(student)} className="min-h-[38px] px-3.5 py-2 text-xs font-bold bg-blue-600 text-white rounded-xl shadow-xs flex items-center gap-1">
                                                                     <Check className="size-3.5" />
                                                                     Review ₹
                                                                 </button>
                                                             ) : (
                                                                 status !== 'setup_required' && (
-                                                                    <button onClick={() => openPaymentModal(student)} className="min-h-[38px] px-3.5 py-2 text-xs font-black bg-[#ecb613] text-slate-950 rounded-xl shadow-sm">
+                                                                    <button onClick={() => openPaymentModal(student)} className="min-h-[38px] px-3.5 py-2 text-xs font-black bg-[#ecb613] text-slate-950 rounded-xl shadow-xs">
                                                                         Collect ₹
                                                                     </button>
                                                                 )
@@ -2068,8 +2266,8 @@ export default function FeesManagementDashboard() {
                                     )}
                                 </div>
 
-                                {/* Table (Spacious, clean, balanced layout utilizing full viewport space) */}
-                                <div className="hidden md:block w-full overflow-x-auto min-h-[350px]">
+                                {/* Table (Desktop >= lg only, avoiding md-lg overlap with mobile cards) */}
+                                <div className="hidden lg:block w-full overflow-x-auto min-h-[350px]">
                                     <table className="w-full text-left border-collapse">
                                         <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 select-none">
                                             <tr className="text-[11px] font-black uppercase text-slate-500 dark:text-slate-400 tracking-wider">
@@ -2109,7 +2307,20 @@ export default function FeesManagementDashboard() {
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                            {paginatedStudents.length > 0 ? (
+                                            {loading && students.length === 0 ? (
+                                                Array.from({ length: 6 }).map((_, rowIdx) => (
+                                                    <tr key={rowIdx} className="border-b border-b-slate-100 dark:border-b-slate-800 animate-pulse">
+                                                        {tableColumns.map(col => (
+                                                            <td key={col.id} className="px-4 py-4">
+                                                                <div className="h-4 w-24 rounded bg-slate-200/70 dark:bg-slate-800" />
+                                                            </td>
+                                                        ))}
+                                                        <td className="px-4 py-4 text-right">
+                                                            <div className="h-7 w-20 rounded-lg bg-slate-200/70 dark:bg-slate-800 ml-auto" />
+                                                        </td>
+                                                    </tr>
+                                                ))
+                                            ) : paginatedStudents.length > 0 ? (
                                                 paginatedStudents.map(student => {
                                                     const status = getStudentStatus(student);
                                                     const rowUrgencyClass = status === 'overdue' 
@@ -2470,20 +2681,23 @@ export default function FeesManagementDashboard() {
 
                                 {/* Pagination Footer */}
                                 {totalPages > 1 && (
-                                    <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-semibold text-slate-500">
+                                    <div className="p-3.5 sm:p-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-semibold text-slate-500">
                                         <span>Showing {filteredStudents.length > 0 ? (currentPage - 1) * ITEMS_PER_PAGE + 1 : 0} - {Math.min(currentPage * ITEMS_PER_PAGE, filteredStudents.length)} of {filteredStudents.length} Students</span>
-                                        <div className="flex gap-2">
+                                        <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
                                             <button
                                                 disabled={currentPage === 1}
                                                 onClick={() => setCurrentPage(p => p - 1)}
-                                                className="px-3 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+                                                className="px-3.5 py-2 sm:py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50 cursor-pointer"
                                             >
                                                 Previous
                                             </button>
+                                            <span className="text-[11px] font-bold text-slate-400">
+                                                Page {currentPage} / {totalPages}
+                                            </span>
                                             <button
                                                 disabled={currentPage === totalPages}
                                                 onClick={() => setCurrentPage(p => p + 1)}
-                                                className="px-3 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
+                                                className="px-3.5 py-2 sm:py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50 cursor-pointer"
                                             >
                                                 Next
                                             </button>
@@ -2493,41 +2707,43 @@ export default function FeesManagementDashboard() {
                             </div>
 
                             {/* Monthly Earnings Bar Chart Section */}
-                            <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+                            <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
                                 {/* Header & Timeframe Filter */}
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-                                    <div className="flex items-center gap-3">
-                                        <div className="size-10 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[#b45309] dark:text-[#ecb613] flex items-center justify-center shrink-0">
-                                            <TrendingUp className="size-5" />
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <div className="size-9 sm:size-10 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[#b45309] dark:text-[#ecb613] flex items-center justify-center shrink-0">
+                                            <TrendingUp className="size-4 sm:size-5" />
                                         </div>
-                                        <div>
-                                            <div className="flex items-center gap-2">
-                                                <h3 className="text-base font-black text-slate-900 dark:text-white">Monthly Earnings Overview</h3>
-                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-400">
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">Monthly Earnings Overview</h3>
+                                                <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-400">
                                                     Revenue Bar Chart
                                                 </span>
                                             </div>
-                                            <p className="text-xs text-slate-400 font-medium">Per month fee collections & trend analysis (Click any month to filter table above)</p>
+                                            <p className="text-[11px] sm:text-xs text-slate-400 font-medium">Tap any month bar to filter the table above</p>
                                         </div>
                                     </div>
 
                                     {/* Timeframe Selector */}
-                                    <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700/60 self-start sm:self-auto">
+                                    <div className="grid grid-cols-3 sm:flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700/60 w-full sm:w-auto">
                                         {(['6m', '12m', 'all'] as const).map(tf => {
                                             const labels = { '6m': 'Last 6 Months', '12m': 'Last 12 Months', 'all': 'All Months' };
+                                            const shortLabels = { '6m': '6M', '12m': '12M', 'all': 'All' };
                                             const isActive = chartTimeframe === tf;
                                             return (
                                                 <button
                                                     key={tf}
                                                     type="button"
                                                     onClick={() => setChartTimeframe(tf)}
-                                                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                                                    className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer text-center ${
                                                         isActive 
                                                             ? 'bg-white dark:bg-slate-900 text-[#b45309] dark:text-[#ecb613] shadow-xs' 
                                                             : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
                                                     }`}
                                                 >
-                                                    {labels[tf]}
+                                                    <span className="sm:hidden">{shortLabels[tf]}</span>
+                                                    <span className="hidden sm:inline">{labels[tf]}</span>
                                                 </button>
                                             );
                                         })}
@@ -2535,29 +2751,30 @@ export default function FeesManagementDashboard() {
                                 </div>
 
                                 {/* Key Highlights Metric Bar */}
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800/80 mb-6">
-                                    <div className="text-left">
-                                        <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Total Earned ({chartTimeframe === '6m' ? '6 Months' : chartTimeframe === '12m' ? '12 Months' : 'All Time'})</p>
-                                        <p className="text-xl font-black text-slate-900 dark:text-white mt-0.5">₹{monthlyEarningsData.totalEarnings.toLocaleString('en-IN')}</p>
+                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800/80 mb-5 sm:mb-6">
+                                    <div className="text-left min-w-0">
+                                        <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider truncate">Total Earned ({chartTimeframe === '6m' ? '6M' : chartTimeframe === '12m' ? '12M' : 'All'})</p>
+                                        <p className="text-base sm:text-xl font-black text-slate-900 dark:text-white mt-0.5 truncate">₹{monthlyEarningsData.totalEarnings.toLocaleString('en-IN')}</p>
                                     </div>
-                                    <div className="text-left border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-slate-800 pt-2 sm:pt-0 sm:pl-4">
-                                        <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Monthly Average</p>
-                                        <p className="text-xl font-black text-amber-600 dark:text-[#ecb613] mt-0.5">₹{monthlyEarningsData.avgMonthly.toLocaleString('en-IN')} <span className="text-xs font-bold text-slate-400">/ mo</span></p>
+                                    <div className="text-left border-l border-slate-200 dark:border-slate-800 pl-3 sm:pl-4 min-w-0">
+                                        <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider truncate">Monthly Avg</p>
+                                        <p className="text-base sm:text-xl font-black text-amber-600 dark:text-[#ecb613] mt-0.5 truncate">₹{monthlyEarningsData.avgMonthly.toLocaleString('en-IN')} <span className="text-[10px] sm:text-xs font-bold text-slate-400">/ mo</span></p>
                                     </div>
-                                    <div className="text-left border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-slate-800 pt-2 sm:pt-0 sm:pl-4">
+                                    <div className="text-left col-span-2 sm:col-span-1 border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-slate-800 pt-2.5 sm:pt-0 sm:pl-4 min-w-0">
                                         <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Peak Collection Month</p>
-                                        <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
-                                            {monthlyEarningsData.peakMonth.amount > 0 ? `₹${monthlyEarningsData.peakMonth.amount.toLocaleString('en-IN')}` : '₹0'}
+                                        <p className="text-base sm:text-xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5 flex items-baseline gap-2 sm:block">
+                                            <span>{monthlyEarningsData.peakMonth.amount > 0 ? `₹${monthlyEarningsData.peakMonth.amount.toLocaleString('en-IN')}` : '₹0'}</span>
                                             {monthlyEarningsData.peakMonth.label !== 'N/A' && (
-                                                <span className="text-xs font-bold text-slate-400 block truncate">{monthlyEarningsData.peakMonth.label}</span>
+                                                <span className="text-xs font-bold text-slate-400 sm:block truncate">{monthlyEarningsData.peakMonth.label}</span>
                                             )}
                                         </p>
                                     </div>
                                 </div>
 
-                                {/* Bar Chart Container */}
+                                {/* Bar Chart Container (horizontally scrollable on mobile when > 6 months) */}
                                 <div className="space-y-2">
-                                    <div className="h-56 w-full pt-6 pb-2 flex items-end justify-between gap-2 sm:gap-4 relative border-b border-slate-200 dark:border-slate-800">
+                                    <div className="overflow-x-auto scrollbar-none -mx-1 px-1">
+                                        <div className={`h-52 sm:h-56 w-full pt-6 pb-2 pr-10 flex items-end justify-between gap-2 sm:gap-4 relative border-b border-slate-200 dark:border-slate-800 ${monthlyEarningsData.items.length > 6 ? 'min-w-[560px]' : ''}`}>
                                         {/* Horizontal Grid lines */}
                                         <div className="absolute inset-0 flex flex-col justify-between pointer-events-none pb-6">
                                             {[1, 0.75, 0.5, 0.25, 0].map((ratio) => (
@@ -2634,6 +2851,7 @@ export default function FeesManagementDashboard() {
                                                 </div>
                                             );
                                         })}
+                                        </div>
                                     </div>
 
                                     {/* Footer Info / Selection Hint */}
@@ -2934,7 +3152,7 @@ export default function FeesManagementDashboard() {
                                          <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
                                             {studentPayments.length > 0 ? (
                                                 studentPayments.map(pay => (
-                                                    <div key={pay.id} className={`p-3 border rounded-xl flex items-center justify-between text-xs transition-all ${
+                                                    <div key={pay.id} className={`p-3 border rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs transition-all ${
                                                         pay.status === 'pending_approval' ? 'bg-blue-50/50 dark:bg-blue-900/10 border-blue-200 dark:border-blue-800' : 
                                                         pay.status === 'rejected' ? 'bg-rose-50/50 dark:bg-rose-900/10 border-rose-200 dark:border-rose-800' :
                                                         'bg-white dark:bg-slate-850 border-slate-100 dark:border-slate-800/80 hover:border-[#ecb613]/30'

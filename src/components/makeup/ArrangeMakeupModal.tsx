@@ -178,6 +178,11 @@ export const ArrangeMakeupModal: React.FC<ArrangeMakeupModalProps> = ({
         const results: Array<PermanentClassroomOption & { isAlternative: boolean; altTiming?: string }> = [];
 
         for (const room of permanentClassrooms) {
+            // Exclude the student's own classroom (and its whole-class alternative session):
+            // "Join Existing Class" is for placing the student into a DIFFERENT classroom.
+            if (missedSession.classroomId && room.id === missedSession.classroomId) {
+                continue;
+            }
             if (room.isSpecialSession) {
                 if (room.classDate === makeupDate) {
                     results.push({
@@ -211,7 +216,7 @@ export const ArrangeMakeupModal: React.FC<ArrangeMakeupModalProps> = ({
             if (!a.isAlternative && b.isAlternative) return 1;
             return a.name.localeCompare(b.name);
         });
-    }, [makeupDate, permanentClassrooms, activeAlternativeHolidays]);
+    }, [makeupDate, permanentClassrooms, activeAlternativeHolidays, missedSession.classroomId]);
 
     // Auto-select classroom when available classes update
     useEffect(() => {

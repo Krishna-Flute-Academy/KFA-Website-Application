@@ -585,3 +585,86 @@ test('17. Student with approved leave request → counted as excused, NOT shown 
 
     assert.equal(result.length, 0, 'Approved leave must count student as marked/excused and not pending');
 });
+
+test('18. Partial & full per-student placement from alternative_pending holiday (3 students: 1 placed -> 2 pending; all 3 placed/covered -> cleared)', () => {
+    const fixedNow = new Date('2026-11-10T16:00:00Z');
+    const base = {
+        fromDate: '2026-11-01',
+        toDate: '2026-11-10',
+        classrooms: [{ id: 'cls-sat', name: 'Saturday Flute Batch' }],
+        batchSchedules: [{ classroom_id: 'cls-sat', day_of_week: 6, start_time: '10:00:00', end_time: '11:00:00' }],
+        temporaryClasses: [],
+        permanentStudents: [
+            { classroom_id: 'cls-sat', student_id: 'st-1', joined_at: '2026-09-01', users: { name: 'Student 1', status: 'active' } },
+            { classroom_id: 'cls-sat', student_id: 'st-2', joined_at: '2026-09-01', users: { name: 'Student 2', status: 'active' } },
+            { classroom_id: 'cls-sat', student_id: 'st-3', joined_at: '2026-09-01', users: { name: 'Student 3', status: 'active' } }
+        ],
+        sessionOverrides: [],
+        attendanceRows: [],
+        coveredAttendanceRows: [],
+        classroomHolidays: [
+            {
+                id: 'hol-partial-1',
+                classroom_id: 'cls-sat',
+                holiday_date: '2026-11-07',
+                holiday_type: 'alternative_pending',
+                alternative_date: null,
+                reason: 'Class off, replacement pending',
+                status: 'active'
+            }
+        ],
+        referenceNow: fixedNow
+    };
+
+    // 1 of 3 students placed in another available classroom -> 1 marked/placed, 2 still pending
+    const onePlaced = derivePendingAttendanceSessions({
+        ...base,
+        rescheduledOutOverrides: [
+            {
+                student_id: 'st-1',
+                target_classroom_id: 'cls-sun',
+                override_date: '2026-11-15',
+                missed_session_date: '2026-11-07',
+                booking_status: 'confirmed',
+                created_at: '2026-11-08T10:00:00Z'
+            }
+        ]
+    });
+    assert.equal(onePlaced.length, 1);
+    assert.equal(onePlaced[0].markedCount, 1);
+    assert.equal(onePlaced[0].totalExpectedCount, 3);
+    assert.deepEqual(onePlaced[0].pendingStudents.map(s => s.studentId), ['st-2', 'st-3']);
+
+    // All 3 students individually placed or covered -> holiday clears from pending attendance
+    const allResolved = derivePendingAttendanceSessions({
+        ...base,
+        rescheduledOutOverrides: [
+            {
+                student_id: 'st-1',
+                target_classroom_id: 'cls-sun',
+                override_date: '2026-11-15',
+                missed_session_date: '2026-11-07',
+                booking_status: 'confirmed',
+                created_at: '2026-11-08T10:00:00Z'
+            },
+            {
+                student_id: 'st-2',
+                target_classroom_id: 'cls-tue',
+                override_date: '2026-11-17',
+                missed_session_date: '2026-11-07',
+                booking_status: 'confirmed',
+                created_at: '2026-11-08T11:00:00Z'
+            }
+        ],
+        coveredAttendanceRows: [
+            {
+                student_id: 'st-3',
+                classroom_id: 'cls-wed',
+                date: '2026-11-11',
+                on_behalf_of_date: '2026-11-07',
+                status: 'present'
+            }
+        ]
+    });
+    assert.equal(allResolved.length, 0, 'Holiday with all 3 students individually placed/covered must clear from pending');
+});

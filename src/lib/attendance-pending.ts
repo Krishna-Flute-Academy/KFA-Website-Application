@@ -390,7 +390,8 @@ export function derivePendingAttendanceSessions(params: {
         }
 
         const isNotScheduledYet = holType === 'alternative_pending' || !altDateStr;
-        if (isNotScheduledYet || pendingList.length > 0) {
+        const hasRemainingUnresolved = pendingList.length > 0 || (isNotScheduledYet && expectedStudents.length === 0);
+        if (hasRemainingUnresolved) {
             const sTime = activeHoliday.alternative_start_time || fallbackStart || '10:00:00';
             const eTime = activeHoliday.alternative_end_time || fallbackEnd || '11:00:00';
             pendingSessions.push({
