@@ -1433,15 +1433,61 @@ export default function ClassroomsPage() {
         if (!dateObj) return [];
         const dayOfWeek = dateObj.getDay();
 
+        // Filter alternative classes scheduled on this date
+        const matchingAltHolidays = (classroomHolidays || []).filter((h: any) =>
+            h.status === 'active' &&
+            h.alternative_date === dateStr &&
+            ['with_alternative', 'alternative_scheduled'].includes(h.holiday_type)
+        );
+        const altHolidayByRoomId = new Map<string, any>();
+        matchingAltHolidays.forEach((h: any) => {
+            if (h.classroom_id && !altHolidayByRoomId.has(h.classroom_id)) {
+                altHolidayByRoomId.set(h.classroom_id, h);
+            }
+        });
+
+        const resolveAltTimes = (h: any, regSched?: any) => {
+            const parseMins = (t?: string | null) => {
+                if (!t) return null;
+                const [hh, mm] = t.slice(0, 5).split(':').map(Number);
+                return Number.isFinite(hh) && Number.isFinite(mm) ? hh * 60 + mm : null;
+            };
+            const formatMins = (total: number) => {
+                const clamped = ((total % (24 * 60)) + (24 * 60)) % (24 * 60);
+                return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}`;
+            };
+
+            const startTime = (h.alternative_start_time || regSched?.start_time || '18:00:00').slice(0, 5);
+            if (h.alternative_end_time) {
+                return { startTime, endTime: h.alternative_end_time.slice(0, 5) };
+            }
+            if (regSched?.start_time && regSched?.end_time) {
+                const regStart = parseMins(regSched.start_time);
+                const regEnd = parseMins(regSched.end_time);
+                const altStart = parseMins(startTime);
+                if (regStart !== null && regEnd !== null && altStart !== null) {
+                    const duration = regEnd > regStart ? (regEnd - regStart) : 60;
+                    return { startTime, endTime: formatMins(altStart + duration) };
+                }
+            }
+            const altStart = parseMins(startTime);
+            return {
+                startTime,
+                endTime: altStart !== null ? formatMins(altStart + 60) : '19:00'
+            };
+        };
+
         // Filter permanent classes with matching day_of_week (check holiday status)
         const matchingSchedules = rawSchedules.filter(s => s.day_of_week === dayOfWeek);
+        const permanentRoomIds = new Set<string>();
         const activePermanent = matchingSchedules.map(s => {
             const room = classrooms.find(c => c.id === s.classroom_id);
             if (!room) return null;
+            permanentRoomIds.add(room.id);
 
-            const holiday = (classroomHolidays || []).find((h: any) => 
-                h.status === 'active' && 
-                h.classroom_id === room.id && 
+            const holiday = (classroomHolidays || []).find((h: any) =>
+                h.status === 'active' &&
+                h.classroom_id === room.id &&
                 h.holiday_date === dateStr
             );
 
@@ -1457,6 +1503,22 @@ export default function ClassroomsPage() {
                 };
             }
 
+            // If an alternative holiday for this same classroom falls on its regular day of week,
+            // merge the alternative badge onto this single row instead of duplicating the class.
+            const altHol = altHolidayByRoomId.get(room.id);
+            if (altHol) {
+                const { startTime, endTime } = resolveAltTimes(altHol, s);
+                return {
+                    ...room,
+                    type: 'permanent' as const,
+                    isAlternative: true,
+                    holidayInfo: altHol,
+                    displayTime: `${formatTime12hr(startTime)} - ${formatTime12hr(endTime)}`,
+                    start_time: startTime,
+                    end_time: endTime
+                };
+            }
+
             return {
                 ...room,
                 type: 'permanent' as const,
@@ -1466,27 +1528,24 @@ export default function ClassroomsPage() {
             };
         }).filter(Boolean);
 
-        // Filter alternative classes scheduled on this date
-        const matchingAltHolidays = (classroomHolidays || []).filter((h: any) => 
-            h.status === 'active' && 
-            h.alternative_date === dateStr &&
-            ['with_alternative', 'alternative_scheduled'].includes(h.holiday_type)
-        );
-        const activeAlternative = matchingAltHolidays.map((h: any) => {
-            const room = classrooms.find(c => c.id === h.classroom_id);
-            if (!room) return null;
-            const startTime = (h.alternative_start_time || '18:00:00').slice(0, 5);
-            const endTime = (h.alternative_end_time || '19:00:00').slice(0, 5);
-            return {
-                ...room,
-                type: 'permanent' as const,
-                isAlternative: true,
-                holidayInfo: h,
-                displayTime: `${formatTime12hr(startTime)} - ${formatTime12hr(endTime)}`,
-                start_time: startTime,
-                end_time: endTime
-            };
-        }).filter(Boolean);
+        // Only add separate alternative rows for classrooms that do NOT already have a regular class on dateStr
+        const activeAlternative = matchingAltHolidays
+            .filter((h: any) => !permanentRoomIds.has(h.classroom_id))
+            .map((h: any) => {
+                const room = classrooms.find(c => c.id === h.classroom_id);
+                if (!room) return null;
+                const regSched = rawSchedules.find(s => s.classroom_id === h.classroom_id);
+                const { startTime, endTime } = resolveAltTimes(h, regSched);
+                return {
+                    ...room,
+                    type: 'permanent' as const,
+                    isAlternative: true,
+                    holidayInfo: h,
+                    displayTime: `${formatTime12hr(startTime)} - ${formatTime12hr(endTime)}`,
+                    start_time: startTime,
+                    end_time: endTime
+                };
+            }).filter(Boolean);
 
         // Filter temporary classes with matching class_date
         const activeTemporary = tempClassrooms.filter(tc => (tc as any).class_date === dateStr).map(tc => ({
@@ -2515,8 +2574,8 @@ export default function ClassroomsPage() {
                                                     : `/teacher-dashboard/classrooms/${room.classroom_id || room.id}`;
 
                                                 return (
-                                                    <tr 
-                                                        key={room.id}
+                                                    <tr
+                                                        key={`${room.id}-${(room as any).isAlternative ? 'alt' : room.type}`}
                                                         onClick={() => router.push(roomDetailUrl)}
                                                         onKeyDown={(e) => {
                                                             if (e.key === 'Enter' || e.key === ' ') {
@@ -2565,6 +2624,19 @@ export default function ClassroomsPage() {
                                                                         >
                                                                             {room.name}
                                                                         </Link>
+                                                                        {(room as any).isAlternative && (
+                                                                            <span
+                                                                                title={`Alternative class on behalf of ${(room as any).holidayInfo?.holiday_date || 'Class Off'}`}
+                                                                                className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-300 dark:border-amber-700 tracking-wider"
+                                                                            >
+                                                                                Alt{(room as any).holidayInfo?.holiday_date ? `: ${(room as any).holidayInfo.holiday_date}` : ''}
+                                                                            </span>
+                                                                        )}
+                                                                        {(room as any).isHoliday && (
+                                                                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-rose-100 text-rose-800 dark:bg-rose-900/30 dark:text-rose-400 border border-rose-300 tracking-wider">
+                                                                                Class Off
+                                                                            </span>
+                                                                        )}
                                                                         {room.type === 'temporary' ? (
                                                                             <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-amber-100 text-amber-800 dark:bg-amber-950/30 dark:text-amber-400 tracking-wider">
                                                                                 Special
